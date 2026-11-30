@@ -1,0 +1,145 @@
+import { useMemo, useState, type FormEvent } from 'react';
+import { Star } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
+import { Field, Input, Segmented, Select, Textarea } from '@/components/ui/Field';
+import { Modal } from '@/components/ui/Overlay';
+import { CategorySelect, PriorityPicker } from '@/components/shared/pickers';
+import { TASK_STATUS_LABEL, TIME_BLOCKS } from '@/constants';
+import { useData } from '@/store/DataProvider';
+import { useSettings } from '@/store/SettingsProvider';
+import { useUI } from '@/app/providers/UIProvider';
+import type { TaskFormOpts } from '@/app/providers/formsContext';
+import type { TaskStatus, TimeBlock } from '@/types';
+import { activePlanByTask } from '@/utils/metrics';
+import { formatShort, startOfWeek, today } from '@/utils/date';
+import { cn } from '@/utils/cn';
+
+const DURATIONS = [10, 15, 30, 45, 60, 90, 120, 180];
+
+export function TaskForm({ task, date, weekStart, focus, prefill, onSaved, onClose }: TaskFormOpts & { onClose: () => void }) {
+  const { data, actions } = useData();
+  const { settings } = useSettings();
+  const { toast } = useUI();
+  const plan = task ? activePlanByTask(data.planItems).get(task.id) : undefined;
+
+  const [title, setTitle] = useState(task?.title ?? prefill?.title ?? '');
+  const [description, setDescription] = useState(task?.description ?? prefill?.description ?? '');
+  const [category, setCategory] = useState(task?.category ?? prefill?.category ?? settings.defaultCategory);
+  const [priority, setPriority] = useState(task?.priority ?? prefill?.priority ?? 'MEDIUM');
+  const [timeBlock, setTimeBlock] = useState<TimeBlock>(task?.timeBlock ?? prefill?.timeBlock ?? settings.defaultTimeBlock);
+  const [duration, setDuration] = useState<number | null>(task ? task.estimatedDuration : prefill?.estimatedDuration ?? settings.defaultDuration);
+  const [planDate, setPlanDate] = useState<string>(task ? plan?.date ?? '' : date === undefined ? today() : date ?? '');
+  const [startTime, setStartTime] = useState(plan?.startTime ?? '');
+  const [isFocus, setIsFocus] = useState(task ? !!plan?.isMainFocus : !!focus);
+  const [goalId, setGoalId] = useState(task?.goalId ?? prefill?.goalId ?? '');
+  const [status, setStatus] = useState<TaskStatus>(task?.status ?? 'PENDING');
+  const [keepWeek, setKeepWeek] = useState<boolean>(!!(task?.weekStart ?? weekStart));
+  const [error, setError] = useState('');
+
+  const ws = task?.weekStart ?? weekStart ?? startOfWeek(today(), settings.weekStartsOn);
+  const goals = useMemo(() => data.goals.filter((g) => g.status !== 'CANCELLED' && g.status !== 'COMPLETED'), [data.goals]);
+  const existingFocus = planDate
+    ? data.planItems.find((p) => p.date === planDate && p.state === 'ACTIVE' && p.isMainFocus && p.taskId !== task?.id)
+    : undefined;
+  const existingFocusTitle = existingFocus ? data.tasks.find((t) => t.id === existingFocus.taskId)?.title : undefined;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) { setError('Give the task a title.'); return; }
+    const input = {
+      title, description, category, priority, timeBlock, estimatedDuration: duration,
+      goalId: goalId || null, dueDate: task?.dueDate ?? null,
+      weekStart: !planDate && keepWeek ? ws : planDate ? task?.weekStart ?? weekStart ?? null : null,
+    };
+    const opts = { startTime: startTime || null, isMainFocus: isFocus };
+    if (!task) {
+      await actions.createTask(input, planDate ? { date: planDate, ...opts } : undefined);
+      toast(planDate ? `Task added to ${formatShort(planDate)}` : 'Task added');
+    } else {
+      await actions.updateTask(task.id, input);
+      if (status !== task.status) await actions.setTaskStatus(task.id, status);
+      if (planDate) await actions.schedule(task.id, planDate, opts);
+      else if (plan) await actions.unschedule(task.id);
+      toast('Task saved');
+    }
+    onSaved?.();
+    onClose();
+  };
+
+  return (
+    <Modal open onClose={onClose} title={task ? 'Edit task' : 'New task'}
+      footer={<>
+        <Button variant="secondary" onClick={onClose}>Cancel</Button>
+        <Button type="submit" form="task-form">{task ? 'Save task' : 'Add task'}</Button>
+      </>}>
+      <form id="task-form" onSubmit={submit} className="space-y-4">
+        <div>
+          <Input data-autofocus aria-label="Task title" placeholder="What needs to be done?" value={title}
+            onChange={(e) => { setTitle(e.target.value); setError(''); }} className="h-12 text-base font-medium" />
+          {error && <p className="mt-1 text-xs text-danger">{error}</p>}
+        </div>
+        <Textarea aria-label="Description" placeholder="Notes (optional)" value={description} onChange={(e) => setDescription(e.target.value)} className="min-h-[64px]" />
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Category" htmlFor="t-cat"><CategorySelect id="t-cat" value={category} onChange={setCategory} /></Field>
+          <Field label="Priority"><PriorityPicker value={priority} onChange={setPriority} /></Field>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Planned for" htmlFor="t-date" className="sm:col-span-1">
+            <Input id="t-date" type="date" value={planDate} onChange={(e) => setPlanDate(e.target.value)} />
+          </Field>
+          <Field label="Start time" htmlFor="t-time">
+            <Input id="t-time" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} disabled={!planDate} />
+          </Field>
+          <Field label="Estimated time" htmlFor="t-dur">
+            <Select id="t-dur" value={duration ?? ''} onChange={(e) => setDuration(e.target.value ? Number(e.target.value) : null)}>
+              <option value="">No estimate</option>
+              {DURATIONS.map((d) => <option key={d} value={d}>{d < 60 ? `${d} min` : `${d / 60} h`}</option>)}
+            </Select>
+          </Field>
+        </div>
+        {!planDate && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4 accent-[rgb(var(--primary))]" checked={keepWeek} onChange={(e) => setKeepWeek(e.target.checked)} />
+            Keep on the weekly list for the week of {formatShort(ws)}
+          </label>
+        )}
+
+        <Field label="Time of day">
+          <Segmented value={timeBlock} onChange={setTimeBlock} className="w-full" options={TIME_BLOCKS.map((b) => ({ value: b.id, label: b.label }))} />
+        </Field>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Supports goal" htmlFor="t-goal">
+            <Select id="t-goal" value={goalId} onChange={(e) => setGoalId(e.target.value)}>
+              <option value="">No goal</option>
+              {goals.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
+            </Select>
+          </Field>
+          {task && (
+            <Field label="Status" htmlFor="t-status">
+              <Select id="t-status" value={status} onChange={(e) => setStatus(e.target.value as TaskStatus)}>
+                {(Object.keys(TASK_STATUS_LABEL) as TaskStatus[]).map((s) => <option key={s} value={s}>{TASK_STATUS_LABEL[s]}</option>)}
+              </Select>
+            </Field>
+          )}
+        </div>
+
+        <button type="button" disabled={!planDate} onClick={() => setIsFocus((v) => !v)}
+          className={cn('flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors disabled:opacity-50',
+            isFocus ? 'border-primary bg-primary-soft/60' : 'border-line hover:bg-surface-2')}>
+          <Star className={cn('size-5', isFocus ? 'fill-primary text-primary' : 'text-muted')} />
+          <span className="flex-1">
+            <span className="block text-sm font-medium">Make this the main focus</span>
+            <span className="block text-xs text-muted">
+              {!planDate ? 'Pick a day first — each day has one main focus.'
+                : existingFocusTitle && isFocus ? `Replaces “${existingFocusTitle}” as the main focus.`
+                : 'The one task that makes the day worthwhile. Do it first.'}
+            </span>
+          </span>
+        </button>
+      </form>
+    </Modal>
+  );
+}

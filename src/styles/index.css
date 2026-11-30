@@ -1,0 +1,78 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --bg: 246 245 252;          /* #F6F5FC */
+    --surface: 255 255 255;
+    --surface-2: 241 239 250;
+    --line: 230 227 242;
+    --ink: 32 32 58;            /* #20203A */
+    --muted: 112 111 136;       /* refined from #85849A for 4.5:1 contrast on white */
+    --primary: 118 83 232;      /* #7653E8 */
+    --primary-deep: 79 53 181;  /* #4F35B5 */
+    --primary-soft: 238 234 253;
+    --navy: 23 23 43;           /* #17172B */
+    --success: 37 185 129;
+    --warning: 244 183 64;
+    --danger: 239 100 100;
+    color-scheme: light;
+  }
+  .dark {
+    --bg: 14 14 27;
+    --surface: 23 23 41;
+    --surface-2: 31 31 53;
+    --line: 44 43 70;
+    --ink: 235 234 248;
+    --muted: 153 152 180;
+    --primary: 146 116 244;
+    --primary-deep: 118 83 232;
+    --primary-soft: 42 35 82;
+    --navy: 10 10 20;
+    --success: 52 201 145;
+    --warning: 246 192 84;
+    --danger: 244 120 120;
+    color-scheme: dark;
+  }
+  html, body, #root { height: 100%; }
+  /* Grid items default to min-width:auto, which lets truncated text and charts
+     push single-column mobile grids wider than the screen. */
+  .grid > * { min-width: 0; }
+  body {
+    @apply bg-bg text-ink font-sans antialiased;
+    font-feature-settings: 'cv11', 'ss01', 'ss03';
+    -webkit-tap-highlight-color: transparent;
+  }
+  :focus-visible { @apply outline-none ring-2 ring-primary/60 ring-offset-2 ring-offset-bg; }
+  ::selection { background: rgb(var(--primary) / 0.22); }
+  input[type='date']::-webkit-calendar-picker-indicator,
+  input[type='time']::-webkit-calendar-picker-indicator { opacity: 0.55; cursor: pointer; }
+  .dark input[type='date']::-webkit-calendar-picker-indicator,
+  .dark input[type='time']::-webkit-calendar-picker-indicator { filter: invert(1); }
+}
+
+@layer components {
+  .card { @apply bg-surface rounded-2xl border border-line/70 shadow-card; }
+  .input {
+    @apply w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/80
+      transition-colors focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15;
+  }
+  .label { @apply mb-1.5 block text-[13px] font-medium text-ink/80; }
+  .scroll-thin { scrollbar-width: thin; scrollbar-color: rgb(var(--line)) transparent; }
+  .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
+}
+
+@keyframes orbita-pop { from { transform: scale(0.96); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes orbita-slide-up { from { transform: translateY(16px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes orbita-slide-left { from { transform: translateX(24px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+@keyframes orbita-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes orbita-check { 0% { transform: scale(0.6); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+.anim-pop { animation: orbita-pop 160ms ease-out; }
+.anim-up { animation: orbita-slide-up 200ms ease-out; }
+.anim-left { animation: orbita-slide-left 200ms ease-out; }
+.anim-fade { animation: orbita-fade 160ms ease-out; }
+.anim-check { animation: orbita-check 220ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}
