@@ -21,6 +21,6 @@ jobs:
             cd ~/orbita
             git fetch origin main
             git reset --hard origin/main
-            docker compose build --pull
-            docker compose up -d
-            docker image prune -f
+            sudo docker compose build --pull
+            sudo docker compose up -d
+            sudo docker image prune -f
