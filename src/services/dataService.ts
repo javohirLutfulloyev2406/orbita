@@ -2,7 +2,7 @@ import { SCHEMA_VERSION, SEEDED_KEY, STORAGE_PREFIX } from '@/constants';
 import type { ExportBundle, OrbitaData, UserSettings } from '@/types';
 import { nowIso } from '@/utils/id';
 import { repos } from './repositories';
-import { COLLECTIONS, StorageError } from './storage';
+import { COLLECTIONS, request, StorageError } from './storage';
 import { buildDemoData } from './seed';
 import { settingsService } from './settingsService';
 
@@ -11,8 +11,14 @@ export const emptyData = (): OrbitaData => ({
   journal: [], reflections: [], activities: [], inbox: [],
 });
 
+/**
+ * Replaces every collection at once via a single backend transaction
+ * (POST /api/data/replace-all). A naive per-collection replaceAll loop here
+ * would risk foreign-key violations and deadlocks across tasks/plan_items,
+ * goals/milestones, habits/habit_logs — see DEPLOY.md.
+ */
 async function writeAll(data: OrbitaData) {
-  await Promise.all(COLLECTIONS.map((k) => (repos[k] as { replaceAll(items: unknown[]): Promise<void> }).replaceAll(data[k])));
+  await request<void>('/data/replace-all', { method: 'POST', body: JSON.stringify(data) });
 }
 
 export const dataService = {

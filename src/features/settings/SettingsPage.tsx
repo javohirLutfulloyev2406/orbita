@@ -33,13 +33,12 @@ export function SettingsPage() {
   const { available, installed, install } = useInstallPrompt();
   const fileRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(settings.displayName);
-  const usage = dataService.usage();
   const n = settings.notificationPreferences;
   const counts = `${data.tasks.length} tasks · ${data.goals.length} goals · ${data.habits.length} habits · ${data.journal.length + data.reflections.length} journal items`;
 
   const onImport = async (file?: File) => {
     if (!file) return;
-    if (!(await confirm({ title: 'Replace all data with this backup?', body: 'Everything currently in ORBITA on this device is replaced by the file’s contents.', confirmLabel: 'Import and replace', danger: true }))) return;
+    if (!(await confirm({ title: 'Replace all data with this backup?', body: 'Everything currently in ORBITA is replaced by the file’s contents. Use this to bring data from an older local-only install into this one.', confirmLabel: 'Import and replace', danger: true }))) return;
     try {
       const s = await dataService.importBundle(await file.text());
       replace(s);
@@ -127,8 +126,8 @@ export function SettingsPage() {
           )}
         </Section>
 
-        <Section title="Your data" description="Stored in this browser’s local storage on this device. Nothing is sent anywhere.">
-          <p className="flex items-center gap-2 text-sm text-muted"><HardDrive className="size-4" />{counts} · {(usage / 1024).toFixed(0)} KB used</p>
+        <Section title="Your data" description="Synced through the ORBITA API. Export regularly as a backup, or to move data between installs.">
+          <p className="flex items-center gap-2 text-sm text-muted"><HardDrive className="size-4" />{counts}</p>
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={async () => { await exportToFile(); toast('Backup downloaded'); }}><Download />Export backup (JSON)</Button>
             <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => onImport(e.target.files?.[0])} />

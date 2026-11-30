@@ -5,3 +5,18 @@ dist
 .vscode/*
 !.vscode/extensions.json
 *.tsbuildinfo
+
+# Backend (Maven)
+backend/target
+backend/.mvn
+backend/mvnw
+backend/mvnw.cmd
+
+# Secrets — never commit real values, see .env.example
+.env
+.env.*
+!.env.example
+
+# Local tooling artifacts
+.claude/
+

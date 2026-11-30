@@ -1,105 +1,159 @@
-# ORBITA — VPS Deployment Guide
+# ORBITA — Deployment Guide
 
-ORBITA is a static React/Vite app (localStorage-only, no backend). It is served by its
-own Nginx container, fully isolated from the existing **ZarFlow** stack on the same VPS.
+ORBITA is now a full-stack app: React/Vite frontend (Nginx), a Java 21 / Spring
+Boot REST API, and its own PostgreSQL database — three containers, fully
+isolated from the existing **ZarFlow** stack on the same VPS.
 
-- Container name: `orbita-web`
-- Host port: `8081` → container port `80`
-- Network: `orbita-net` (separate from ZarFlow's network)
-- Ports 80 / 443 / 8080 / 5432 are never touched.
+| Container         | Host port | Notes                                   |
+|-------------------|-----------|------------------------------------------|
+| `orbita-web`      | `8081`    | Nginx — serves the SPA, proxies `/api/`  |
+| `orbita-backend`  | *(none)*  | Spring Boot API — reachable only from `orbita-web` over `orbita-net` |
+| `orbita-postgres` | *(none)*  | Postgres 16 — reachable only from `orbita-backend`, own named volume |
 
-## 0. Prerequisite: SSH access to the VPS
+Network: `orbita-net` (separate from ZarFlow's network). Ports 80 / 443 / 8080 / 5432
+on the host are never touched — `orbita-backend` and `orbita-postgres` publish no
+host port at all.
 
-Before any of this can run, you need SSH access as `ubuntu@79.76.117.34`.
-See "Authorizing a new SSH key" below if you're getting `Permission denied (publickey)`.
+> **Status: this architecture has been built and verified locally (`docker compose build`,
+> `mvn verify`, manual smoke test) but has NOT been deployed to the VPS yet.**
+> See "Next deploy to the VPS" at the bottom for what that will involve.
 
-## 1. First-time setup on the VPS
+## 0. Required environment variables
+
+Copy `.env.example` to `.env` (same folder as `docker-compose.yml`) and fill in real
+values. **`.env` must never be committed.**
+
+| Variable | Used by | How to generate |
+|---|---|---|
+| `POSTGRES_DB` | postgres, backend | default `orbita` is fine |
+| `POSTGRES_USER` | postgres, backend | pick anything |
+| `POSTGRES_PASSWORD` | postgres, backend | `openssl rand -hex 24` |
+| `ORBITA_INTERNAL_API_KEY` | backend, web | `openssl rand -hex 32` |
+| `ORBITA_DEMO_EMAIL` | backend | default `demo@orbita.local` is fine |
+| `ORBITA_DEMO_PASSWORD` | backend | any strong password |
+| `ORBITA_DEMO_DISPLAY_NAME` | backend | optional, e.g. `Demo` |
+| `ORBITA_BASIC_AUTH_USER` | web | pick anything, e.g. `orbita` |
+| `ORBITA_BASIC_AUTH_HASH` | web | `openssl passwd -apr1 'choose-a-password'` — **the hash, not the raw password, and double every `$` as `$$`** (docker compose otherwise tries to interpolate it as its own variable syntax) |
+
+## 1. Why there's both an internal key AND Basic Auth (read this once)
+
+Real per-user login (Spring Security + JWT) is planned for the **next** phase. Until
+then, two separate things protect the API so it is never an open, unauthenticated
+endpoint on the public internet:
+
+1. **`ORBITA_BASIC_AUTH_USER` / `ORBITA_BASIC_AUTH_HASH`** — a real HTTP Basic Auth
+   prompt at the Nginx edge, in front of `/api/`. The browser asks for this once and
+   caches it; this is the thing that actually stops an anonymous internet visitor.
+2. **`ORBITA_INTERNAL_API_KEY`** — a second, separate secret that only `orbita-web`
+   and `orbita-backend` know. Nginx attaches it to every request it proxies to the
+   backend; the backend rejects anything without it. This is never sent to the
+   browser and exists so the backend (which has no host port at all) still enforces
+   real Spring Security authentication rather than trusting the network boundary alone.
+
+Both pieces are needed. Removing either one would make this a bypass, which the
+backend is explicitly built not to be.
+
+## 2. Local development
 
 ```bash
-ssh ubuntu@79.76.117.34
+# 1. Start just the database, for local backend development
+docker compose up -d orbita-postgres
 
-# Check port 8081 is free (should print nothing)
-sudo ss -ltnp | grep ':8081' || echo "8081 is free"
+# 2. Run the backend directly (needs Java 21 + Maven; or use the Dockerfile)
+cd backend
+SPRING_PROFILES_ACTIVE=dev \
+SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/orbita \
+ORBITA_DEMO_PASSWORD=dev-password \
+mvn spring-boot:run
 
-# Clone the repo (use your actual GitHub URL)
-git clone https://github.com/javohirLutfulloyev2406/orbita.git ~/orbita
-cd ~/orbita
+# 3. Run the frontend dev server (proxies /api to the backend — see vite.config.ts)
+cd ..
+npm run dev
+```
 
-# Build and start, in the background
+Open `http://localhost:5173`. No Nginx/Basic Auth in this mode — the Vite dev
+server stands in for it and only listens on localhost.
+
+### Running the backend's test suite
+
+```bash
+cd backend
+mvn verify
+```
+
+This runs unit tests, `@WebMvcTest` controller tests, and Testcontainers-backed
+integration tests (spins up real, throwaway Postgres containers — Docker must be
+running). `mvn package` (what the Dockerfile uses) only runs the fast unit/API
+tests; the Testcontainers tests are named `*IT` and only run under `verify`.
+
+## 3. Building and running the full stack locally
+
+```bash
+cp .env.example .env   # then fill in real values, see section 0
 docker compose build
 docker compose up -d
-
-# Confirm it's running and doesn't touch ZarFlow
-docker ps --format '{{.Names}}\t{{.Ports}}'
+docker compose ps
 ```
 
-You should see `orbita-web` on `0.0.0.0:8081->80/tcp`, alongside the untouched
-`zarflow-web-1`, `zarflow-backend-1`, `zarflow-postgres-1` containers.
-
-## 2. Verify
+Verify:
 
 ```bash
-curl -I http://127.0.0.1:8081/
-curl -s http://127.0.0.1:8081/ | head -20
+curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8081/          # 200
+curl -u "$ORBITA_BASIC_AUTH_USER:<password>" http://localhost:8081/api/tasks   # []
+curl http://localhost:8081/api/tasks                                     # 401 (no Basic Auth)
 ```
 
-From your own machine: open `http://79.76.117.34:8081` in a browser.
+## 4. Next deploy to the VPS (not done yet)
 
-## 3. Updating after a GitHub push
-
-### Option A — manual (always works)
+When you're ready to actually deploy this to `79.76.117.34`:
 
 ```bash
 ssh ubuntu@79.76.117.34
 cd ~/orbita
 git pull
-docker compose build --pull
-docker compose up -d
-docker image prune -f
+# Create/update .env on the server — it is NOT in git, this step is manual
+nano .env   # paste real values, see section 0
+sudo docker compose build --pull
+sudo docker compose up -d
+sudo docker compose ps   # confirm orbita-postgres and orbita-backend are healthy
 ```
 
-### Option B — automatic via GitHub Actions
+Confirm ZarFlow is untouched exactly as before (`zarflow-web-1`, `zarflow-backend-1`,
+`zarflow-postgres-1` still `Up`), then check `http://79.76.117.34:8081` from a browser
+— it will now prompt for the Basic Auth credentials before showing the API-backed app.
 
-This repo includes `.github/workflows/deploy.yml`, which SSHes into the VPS and
-runs the same steps on every push to `main`.
+**`.github/workflows/deploy.yml` will need a `.env` file already present on the
+server** (same manual step as above, done once) before automatic deploys can
+run `docker compose up -d` successfully — the workflow itself doesn't create secrets.
 
-To enable it, add these repository secrets (GitHub → Settings → Secrets and
-variables → Actions → New repository secret):
-
-| Secret         | Value                                      |
-|----------------|---------------------------------------------|
-| `VPS_HOST`     | `79.76.117.34`                               |
-| `VPS_USER`     | `ubuntu`                                     |
-| `VPS_PORT`     | `22`                                         |
-| `VPS_SSH_KEY`  | Private key of a **dedicated deploy keypair** (see below) |
-
-**Do not reuse your personal `id_ed25519`/`id_rsa` key for this.** Generate a
-separate deploy keypair, add its public half to the VPS's
-`~/.ssh/authorized_keys`, and paste the private half into `VPS_SSH_KEY`. That
-way CI access can be revoked independently of your personal login.
-
-```bash
-# on your own machine, not on the VPS
-ssh-keygen -t ed25519 -f ./orbita_deploy_key -N "" -C "orbita-ci-deploy"
-# copy orbita_deploy_key.pub to the VPS's authorized_keys (see below)
-# paste the contents of orbita_deploy_key (private) into the VPS_SSH_KEY secret
-# then delete both local files
-```
-
-## 4. Rollback
+### Rollback
 
 ```bash
 cd ~/orbita
-git log --oneline -5      # pick a commit to roll back to
+git log --oneline -5
 git reset --hard <commit>
-docker compose build --pull
-docker compose up -d
+sudo docker compose build --pull
+sudo docker compose up -d
 ```
 
-## 5. Safety notes
+## 5. Migrating data from an older, local-only install
 
-- `docker-compose.yml` here defines its own `orbita-net` network and only the
-  `orbita-web` container — it never references or depends on ZarFlow's compose
-  project, containers, or network.
-- Nothing in this stack touches ports 80, 443, 8080, or 5432.
+If you (or someone) ran ORBITA before this backend existed, their data is sitting in
+that browser's `localStorage`, not in Postgres. No automatic detection/migration is
+built for this on purpose — a silent, automatic "found old data, importing it now"
+step is exactly the kind of surprise this app's own design avoids elsewhere (see
+"No silent changes" in the Architecture section of the README). Instead, reuse the
+existing, explicit flow:
+
+1. On the **old** build (still backed by localStorage): **Settings → Export backup**.
+2. On the **new**, backend-connected build: **Settings → Import backup**, pick that file.
+   This asks for confirmation before replacing anything, exactly like it always has.
+
+## 6. Safety notes
+
+- `docker-compose.yml` defines its own `orbita-net` network; `orbita-backend` and
+  `orbita-postgres` publish **no host port** — only `orbita-web` does (`8081`, unchanged).
+- Nothing in this stack touches ports 80, 443, 8080, or 5432 on the host.
+- `orbita-postgres` is a completely separate PostgreSQL instance and volume from
+  ZarFlow's — no shared database, no shared credentials.
 - No command in this guide stops, restarts, or recreates any `zarflow-*` container.

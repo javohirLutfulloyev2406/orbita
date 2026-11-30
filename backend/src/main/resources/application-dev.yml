@@ -1,0 +1,19 @@
+# Local development defaults. Never used in the `prod` profile — there, every
+# value below must come from a real environment variable (no fallback).
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/orbita}
+    username: ${SPRING_DATASOURCE_USERNAME:orbita}
+    password: ${SPRING_DATASOURCE_PASSWORD:orbita}
+  jpa:
+    show-sql: true
+
+app:
+  security:
+    internal-api-key: ${ORBITA_INTERNAL_API_KEY:dev-only-internal-key}
+  demo-user:
+    password: ${ORBITA_DEMO_PASSWORD:demo-password}
+
+logging:
+  level:
+    uz.orbita.backend: DEBUG

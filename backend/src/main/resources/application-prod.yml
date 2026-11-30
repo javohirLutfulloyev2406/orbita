@@ -1,0 +1,17 @@
+# Production profile. No defaults anywhere here on purpose — every secret and
+# connection detail must be supplied via environment variables at deploy time
+# (see docker-compose.yml / DEPLOY.md). Startup fails fast if one is missing.
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    show-sql: false
+
+logging:
+  level:
+    root: WARN
+    uz.orbita.backend: INFO

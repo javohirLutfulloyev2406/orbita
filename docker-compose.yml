@@ -8,6 +8,61 @@ services:
     restart: unless-stopped
     ports:
       - "8081:80"
+    environment:
+      ORBITA_INTERNAL_API_KEY: ${ORBITA_INTERNAL_API_KEY:?Set ORBITA_INTERNAL_API_KEY in .env}
+      ORBITA_BASIC_AUTH_USER: ${ORBITA_BASIC_AUTH_USER:?Set ORBITA_BASIC_AUTH_USER in .env}
+      ORBITA_BASIC_AUTH_HASH: ${ORBITA_BASIC_AUTH_HASH:?Set ORBITA_BASIC_AUTH_HASH in .env}
+    depends_on:
+      orbita-backend:
+        condition: service_healthy
+    networks:
+      - orbita-net
+
+  orbita-backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: orbita-backend:latest
+    container_name: orbita-backend
+    restart: unless-stopped
+    # No host port published on purpose — only orbita-web (on orbita-net) can reach it.
+    expose:
+      - "8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DATASOURCE_URL: jdbc:postgresql://orbita-postgres:5432/${POSTGRES_DB:-orbita}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      ORBITA_INTERNAL_API_KEY: ${ORBITA_INTERNAL_API_KEY:?Set ORBITA_INTERNAL_API_KEY in .env}
+      ORBITA_DEMO_EMAIL: ${ORBITA_DEMO_EMAIL:-demo@orbita.local}
+      ORBITA_DEMO_PASSWORD: ${ORBITA_DEMO_PASSWORD:?Set ORBITA_DEMO_PASSWORD in .env}
+      ORBITA_DEMO_DISPLAY_NAME: ${ORBITA_DEMO_DISPLAY_NAME:-Demo}
+    depends_on:
+      orbita-postgres:
+        condition: service_healthy
+    networks:
+      - orbita-net
+
+  orbita-postgres:
+    image: postgres:16-alpine
+    container_name: orbita-postgres
+    restart: unless-stopped
+    # No host port published — not reachable outside orbita-net, independent
+    # from (and never connected to) ZarFlow's PostgreSQL.
+    expose:
+      - "5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-orbita}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - orbita_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-orbita} -d $${POSTGRES_DB:-orbita}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     networks:
       - orbita-net
 
@@ -15,3 +70,7 @@ networks:
   orbita-net:
     name: orbita-net
     driver: bridge
+
+volumes:
+  orbita_postgres_data:
+    name: orbita_postgres_data

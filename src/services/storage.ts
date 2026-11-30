@@ -18,6 +18,7 @@ export interface Repository<T extends Entity> {
 }
 
 export class StorageError extends Error {}
+class NotFoundStorageError extends StorageError {}
 
 function read<T>(key: string): T[] {
   try {
@@ -83,3 +84,80 @@ export const COLLECTIONS = [
   'journal', 'reflections', 'activities', 'inbox',
 ] as const;
 export type CollectionKey = (typeof COLLECTIONS)[number];
+
+interface ApiErrorBody {
+  message?: string;
+}
+
+export async function request<R>(path: string, init?: RequestInit): Promise<R> {
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      ...init,
+      headers: { 'Content-Type': 'application/json', ...init?.headers },
+    });
+  } catch {
+    throw new StorageError('Could not reach the server. Check your connection and try again.');
+  }
+  if (res.status === 401 || res.status === 403) {
+    throw new StorageError('Your session needs to be re-authenticated.');
+  }
+  if (res.status === 404) {
+    throw new NotFoundStorageError('Not found.');
+  }
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as ApiErrorBody | null;
+    throw new StorageError(body?.message ?? 'Something went wrong talking to the server.');
+  }
+  if (res.status === 204) return undefined as R;
+  return (await res.json()) as R;
+}
+
+/**
+ * Talks to the Spring Boot API (see backend/) behind the exact same Repository<T>
+ * contract LocalRepository implements — domain services and pages never know
+ * which one is active. `resource` is the REST path segment, e.g. "plan-items".
+ */
+export class RestRepository<T extends Entity> implements Repository<T> {
+  constructor(private readonly resource: string) {}
+
+  list() { return request<T[]>(`/${this.resource}`); }
+
+  async get(id: string) {
+    try {
+      return await request<T>(`/${this.resource}/${id}`);
+    } catch (e) {
+      if (e instanceof NotFoundStorageError) return undefined;
+      throw e;
+    }
+  }
+
+  create(item: T) {
+    return request<T>(`/${this.resource}`, { method: 'POST', body: JSON.stringify(item) });
+  }
+
+  createMany(items: T[]) {
+    return request<T[]>(`/${this.resource}/batch`, { method: 'POST', body: JSON.stringify(items) });
+  }
+
+  update(id: string, patch: Partial<T>) {
+    return request<T>(`/${this.resource}/${id}`, { method: 'PATCH', body: JSON.stringify(patch) });
+  }
+
+  async remove(id: string) {
+    await request<void>(`/${this.resource}/${id}`, { method: 'DELETE' });
+  }
+
+  /** No bulk-filter endpoint exists server-side — this mirrors LocalRepository's
+   * in-memory filter, just over the network. Collections here are personal-scale. */
+  async removeWhere(predicate: (item: T) => boolean) {
+    const items = await this.list();
+    const matches = items.filter(predicate);
+    await Promise.all(matches.map((i) => this.remove(i.id)));
+    return matches.length;
+  }
+
+  async replaceAll(items: T[]) {
+    await request<T[]>(`/${this.resource}`, { method: 'PUT', body: JSON.stringify(items) });
+  }
+}

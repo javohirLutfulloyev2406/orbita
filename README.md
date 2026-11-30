@@ -31,7 +31,7 @@ This is the first release: a local-first web app that runs entirely in your brow
 10. [Resetting demo data](#resetting-demo-data)
 11. [Project structure](#project-structure)
 12. [Architecture](#architecture)
-13. [Future Spring Boot API integration](#future-spring-boot-api-integration)
+13. [Backend](#backend)
 14. [Known limitations](#known-limitations)
 15. [Troubleshooting](#troubleshooting)
 
@@ -147,7 +147,9 @@ Everything is saved locally:
 | Routing | React Router 6 |
 | Charts | Recharts |
 | Font | Inter (self-hosted via `@fontsource-variable/inter`, so it works offline) |
-| Persistence | Browser `localStorage`, behind a repository/service layer |
+| Persistence | REST API (business data) via a repository/service layer; `localStorage` only for UI preferences (theme, etc.) |
+| Backend | Java 21, Spring Boot 3.3, Spring Data JPA, Spring Security, Flyway — see `backend/` and [DEPLOY.md](./DEPLOY.md) |
+| Database | PostgreSQL 16, its own Docker volume, never shared with other apps on the same host |
 | PWA | Web App Manifest + hand-written service worker |
 
 **Note on shadcn/ui:** the brief allowed "shadcn/ui where appropriate." Rather than pulling in Radix UI and the shadcn CLI, the UI kit is written in the same style (Tailwind + `clsx` + `tailwind-merge`, composable primitives). This keeps the dependency list short. You can adopt shadcn/ui components later without conflicts.
@@ -169,7 +171,10 @@ node -v
 npm -v
 ```
 
-You do **not** need Java, PostgreSQL, Docker or any database for this release.
+For **frontend-only** work (UI, pages, components) you only need Node — `npm run dev`
+proxies API calls to whatever backend is configured in `vite.config.ts`. To run the
+**full stack** locally (frontend + API + database), you'll also need Java 21,
+Maven, and Docker — see [DEPLOY.md](./DEPLOY.md).
 
 ---
 
@@ -243,27 +248,27 @@ Important: an installed app at `localhost:4173` uses that address's own storage.
 
 ## Where your data is stored
 
-All data lives in your browser's **localStorage**, on your computer only. Nothing is sent over the network.
+**Business data** (tasks, plan items, goals, milestones, habits, habit logs, journal,
+reflections, activities, inbox) is persisted through the REST API into **PostgreSQL**
+— see `backend/` and [DEPLOY.md](./DEPLOY.md) for the schema and how to run it.
+
+**UI preferences only** stay in your browser's `localStorage`:
 
 | Key | Contents |
 |---|---|
-| `orbita:v1:tasks` | Tasks |
-| `orbita:v1:planItems` | Placements of tasks on days (scheduling history) |
-| `orbita:v1:goals` / `orbita:v1:milestones` | Goals and their milestones |
-| `orbita:v1:habits` / `orbita:v1:habitLogs` | Habits and daily check-ins |
-| `orbita:v1:journal` | Journal entries and life memories |
-| `orbita:v1:reflections` | Daily reflections |
-| `orbita:v1:activities` | Bonus activities |
-| `orbita:v1:inbox` | Inbox items |
-| `orbita:settings` | Your settings, including the theme |
-| `orbita:seeded` | Marker meaning "demo data was already created" |
+| `orbita:settings` | Display name, theme, date/time format, notification toggles, defaults |
+| `orbita:seeded` | Marker meaning "demo data was already created for this install" |
 
 You can see these in Chrome under **DevTools (F12) → Application → Local Storage**.
+Business data is visible instead via the API, e.g. `GET /api/tasks`.
 
 Things to know:
-- **Storage is per address.** <http://localhost:5173> (dev) and <http://localhost:4173> (preview / installed app) are separate "sites" to the browser, so each has its own data. To move data between them, use **Settings → Export backup** on one and **Import backup** on the other.
-- **Clearing Chrome's "site data" or "cookies and other site data" deletes ORBITA's data.** Export a backup regularly.
-- localStorage holds roughly **5 MB**. Text uses very little; memory photos are compressed to about 50–150 KB each. **Settings → Your data** shows current usage.
+- There is currently **one seeded account** (phase 1 — see "Backend" below); real
+  per-user login is the next phase. Everyone using a given deployment shares that
+  one account's data, same as before multi-user support exists.
+- **Settings → Export backup / Import backup** still work exactly as before — they
+  now read/write through the API instead of localStorage, so a backup moves data
+  between *deployments*, not just between browser profiles.
 
 ---
 
@@ -321,6 +326,16 @@ orbita/
    ├─ utils/                   Dates, metrics (progress, streaks, consistency), ids, image compression
    ├─ constants/               Categories, priorities, time blocks, moods, statuses, navigation
    └─ styles/index.css         Tailwind layers and light/dark design tokens
+
+backend/                       Spring Boot REST API — see "Backend" below and DEPLOY.md
+├─ pom.xml
+├─ Dockerfile
+└─ src/main/java/uz/orbita/backend/
+   ├─ common/                  BaseEntity, AbstractCrudService (generic CRUD + patch-merge), exception handling
+   ├─ security/                Internal API key filter, UserDetailsService, demo-user seeding
+   ├─ config/                  SecurityConfig, typed @ConfigurationProperties
+   └─ domain/                  One package per module: task, planitem, goal, milestone, habit,
+                                habitlog, journal, reflection, activity, inbox, user, data (bulk replace-all)
 ```
 
 ---
@@ -342,11 +357,14 @@ Domain services (services/*Service.ts)
 Repository interface (services/storage.ts)
         │
         ▼
-LocalRepository (localStorage)   ← today
-RestRepository (Spring Boot API) ← later
+RestRepository (Spring Boot API, backend/)   ← active
+LocalRepository (localStorage)               ← still in storage.ts, unused by default
 ```
 
-UI components never touch `localStorage`. All service methods are **async (`Promise`-based)** even though localStorage is synchronous, so a network-backed implementation fits in without changing any caller.
+UI components never touch the network or `localStorage` directly — only `RestRepository`
+does, behind the exact same `Repository<T>` interface `LocalRepository` always implemented.
+Switching from one to the other (`src/services/repositories.ts`) required no changes to
+any page, domain service, or component.
 
 ### Key domain decisions
 
@@ -362,98 +380,62 @@ UI components never touch `localStorage`. All service methods are **async (`Prom
 
 ---
 
-## Future Spring Boot API integration
+## Backend
 
-The target backend is **Java 21, Spring Boot 3.5.x, Spring Security, Spring Data JPA, PostgreSQL 16, Flyway**, exposing a REST API.
+**Java 21, Spring Boot 3.3, Spring Security, Spring Data JPA, PostgreSQL 16, Flyway** — lives
+in `backend/`. Full setup, environment variables, and deployment are in [DEPLOY.md](./DEPLOY.md);
+this section covers how it's put together.
 
-### 1. Swap the repository implementation
-
-Write a `RestRepository<T>` that implements the same `Repository<T>` interface from `src/services/storage.ts`:
-
-```ts
-// src/services/restRepository.ts (future)
-import type { Entity } from '@/types';
-import type { Repository } from './storage';
-
-const API = import.meta.env.VITE_API_URL; // e.g. http://localhost:8080/api/v1
-
-async function http<R>(path: string, init?: RequestInit): Promise<R> {
-  const res = await fetch(`${API}${path}`, {
-    ...init,
-    credentials: 'include', // or an Authorization: Bearer <jwt> header
-    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
-  });
-  if (!res.ok) throw new Error(`API ${res.status}`);
-  return res.status === 204 ? (undefined as R) : res.json();
-}
-
-export class RestRepository<T extends Entity> implements Repository<T> {
-  constructor(private resource: string) {}
-  list() { return http<T[]>(`/${this.resource}`); }
-  get(id: string) { return http<T>(`/${this.resource}/${id}`); }
-  create(item: T) { return http<T>(`/${this.resource}`, { method: 'POST', body: JSON.stringify(item) }); }
-  createMany(items: T[]) { return http<T[]>(`/${this.resource}/batch`, { method: 'POST', body: JSON.stringify(items) }); }
-  update(id: string, patch: Partial<T>) { return http<T>(`/${this.resource}/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }); }
-  remove(id: string) { return http<void>(`/${this.resource}/${id}`, { method: 'DELETE' }); }
-  async removeWhere(pred: (i: T) => boolean) { const all = await this.list(); const hit = all.filter(pred); await Promise.all(hit.map((i) => this.remove(i.id))); return hit.length; }
-  replaceAll(items: T[]) { return http<void>(`/${this.resource}`, { method: 'PUT', body: JSON.stringify(items) }); }
-}
-```
-
-Then change **one file**, `src/services/repositories.ts`:
-
-```ts
-tasks: new RestRepository<Task>('tasks'),
-planItems: new RestRepository<PlanItem>('plan-items'),
-// …
-```
-
-Pages, components and the store stay unchanged.
-
-### 2. Move multi-step rules to the server (recommended)
-
-Some service methods make several repository calls; for example, `planningService.move` marks the old placement and creates a new one. For atomicity, expose these as single backend endpoints and have the service call them directly:
-
-| Frontend service method | Suggested endpoint |
-|---|---|
-| `planningService.schedule(taskId, date, opts)` | `POST /api/v1/tasks/{id}/schedule` |
-| `planningService.move(taskId, date)` | `POST /api/v1/tasks/{id}/move` `{ toDate }` |
-| `planningService.moveMany(ids, date)` | `POST /api/v1/plan/move` `{ taskIds, toDate }` |
-| `planningService.setMainFocus(date, taskId)` | `PUT /api/v1/days/{date}/main-focus` |
-| `taskService.setStatus(id, status)` | `PATCH /api/v1/tasks/{id}/status` |
-| `habitService.toggle(habitId, date)` | `PUT` / `DELETE /api/v1/habits/{id}/logs/{date}` |
-| `reflectionService.save(input)` | `PUT /api/v1/reflections/{date}` (upsert) |
-| `goalService.saveMilestones(goalId, list)` | `PUT /api/v1/goals/{id}/milestones` |
-| `inboxService.markProcessed(id, as)` | `POST /api/v1/inbox/{id}/process` |
-| `dataService.exportBundle / importBundle` | `GET` / `POST /api/v1/export` |
-
-The dashboard and analytics metrics are currently calculated client-side in `src/utils/metrics.ts`. They can stay there, or be mirrored as `GET /api/v1/analytics/...` endpoints when data grows.
-
-### 3. Backend mapping notes
-
-- **Entities** map one-to-one to the TypeScript models in `src/types/index.ts`: `task`, `plan_item`, `goal`, `goal_milestone`, `habit`, `habit_log`, `journal_entry`, `daily_reflection`, `activity`, `inbox_item`, `user_settings`.
-- **IDs** are UUID strings generated client-side (`crypto.randomUUID()`), which map directly to PostgreSQL `uuid`. The server may also accept client IDs, which makes future offline sync easier.
-- **Dates:** calendar dates are `YYYY-MM-DD` strings → `LocalDate` / `date`. Timestamps are ISO-8601 UTC → `Instant` / `timestamptz`.
-- **Multi-user:** add an `owner_id` foreign key to every table, filter by the authenticated user in repositories, and secure everything with Spring Security (session or JWT). The frontend needs no changes beyond auth headers and a login screen.
-- **Constraints to enforce with Flyway migrations:**
-  - unique `(habit_id, date)` on `habit_log`;
-  - unique `(owner_id, date)` on `daily_reflection`;
-  - at most one `ACTIVE` `plan_item` per task (a partial unique index);
-  - at most one main focus per user per day.
-- **Migration from local data:** **Settings → Export backup** produces a versioned JSON file (`schemaVersion: 1`) that a one-time `/import` endpoint can ingest.
+- **Schema:** one Flyway migration per module (`backend/src/main/resources/db/migration`,
+  `V1`–`V7`), with a `users` table and a `user_id` column on every other table — the
+  schema is already multi-user-ready even though only one account exists today.
+  `goal.parent_goal_id`, `task.goal_id`, `plan_item.task_id`, `goal_milestone.goal_id`,
+  and `habit_log.habit_id` are `DEFERRABLE INITIALLY DEFERRED` foreign keys, which is
+  what lets `POST /api/data/replace-all` (backing demo-reset/clear-all/import) safely
+  wipe and reinsert all 10 tables in one transaction regardless of insert order.
+- **Generic CRUD layer:** `common/AbstractCrudService<T>` mirrors `LocalRepository<T>`
+  on the frontend — `list/get/create/createMany/update/remove/replaceAll`, all scoped
+  to the authenticated user (`findByIdAndUserId`, never a raw `findById`). `update`
+  applies a true partial merge (Jackson `readerForUpdating` on the managed entity) so
+  a `PATCH` with just `{ "title": "..." }` touches only that field, matching the
+  frontend's `Partial<T>` semantics exactly. Each of the 10 modules is a thin
+  entity + repository + DTO + mapper + controller on top of this.
+- **REST surface:** `GET/POST /api/{resource}`, `GET/PATCH/DELETE /api/{resource}/{id}`,
+  `POST /api/{resource}/batch`, `PUT /api/{resource}` (replace-all for that resource),
+  for `tasks, plan-items, goals, milestones, habits, habit-logs, journal, reflections,
+  activities, inbox`, plus `POST /api/data/replace-all` for the bulk case above.
+- **Authentication (phase 1 of 2):** real per-user login/JWT is the next phase. Until
+  then, two independent gates protect the API — see "Why there's both an internal key
+  AND Basic Auth" in [DEPLOY.md](./DEPLOY.md) for the full reasoning:
+  1. Nginx requires real HTTP Basic Auth on `/api/` (a browser-prompted password).
+  2. The backend itself requires a separate, internal-only shared key
+     (`X-Internal-Api-Key`, never sent to the browser) that Nginx attaches when
+     proxying — enforced by Spring Security, mapped to one seeded demo user.
+  `Spring Security`'s `UserDetailsService`/`PasswordEncoder` (BCrypt) are already wired
+  for real login; only the login endpoint and frontend auth UI are left for next phase.
+- **Testing:** `cd backend && mvn verify` runs unit tests (service logic, Mockito),
+  `@WebMvcTest` controller tests (incl. that `/api/**` really rejects unauthenticated
+  requests), and Testcontainers-backed integration tests against real PostgreSQL
+  (schema/cascade/unique-constraint behavior, and the `replace-all` atomicity above).
+  `mvn package` (what the Docker build runs) only runs the fast tests — the
+  Testcontainers ones are named `*IT` and need a Docker daemon, so they're reserved
+  for `mvn verify` / CI.
 
 ---
 
 ## Known limitations
 
-- **Local-only.** There is no cloud sync and no accounts; data stays in one browser on one device. Use Export/Import to move or back up data.
-- **Storage limits.** localStorage holds about 5 MB per site, which covers years of text but only a limited number of memory photos.
+- **Single account.** One demo user is seeded; there's no registration or login UI
+  yet (see "Backend" above) — real per-user auth is the next phase, and the schema
+  is already multi-user-ready for it.
 - **Prompts are in-app, not push.** The morning, evening and habit prompts appear when you open ORBITA; they don't pop up while it's closed.
 - **Drag-and-drop on Weekly Planning works with a mouse only.** On touch screens, use the *Assign…* dropdown or the calendar button (same result).
 - **English only.** The language setting is in place, but no other languages yet.
-- **Offline support covers the app shell only** (production build): ORBITA opens and works offline after the first visit. There is no background sync because there is no server yet.
+- **Offline support covers the app shell only** (production build): the static shell
+  opens offline after the first visit, but business data (tasks, goals, etc.) needs
+  the API reachable — there is no offline queue/background sync yet.
 - **Search uses simple substring matching** — no fuzzy search.
-- **Not in this release, by design (per the MVP scope):** AI features, natural-language input, cloud sync, real authentication, multi-user, payments, push notifications, Google Calendar, Pomodoro and time tracking, finance management.
+- **Not in this release, by design (per the MVP scope):** AI features, natural-language input, real multi-user authentication, payments, push notifications, Google Calendar, Pomodoro and time tracking, finance management.
 - **The charts library (Recharts) is the largest download** (about 106 KB gzipped). It is split into its own cached chunk.
 
 ---
