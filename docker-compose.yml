@@ -1,0 +1,17 @@
+services:
+  orbita-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: orbita-web:latest
+    container_name: orbita-web
+    restart: unless-stopped
+    ports:
+      - "8081:80"
+    networks:
+      - orbita-net
+
+networks:
+  orbita-net:
+    name: orbita-net
+    driver: bridge
