@@ -4,15 +4,13 @@ import { Navigate, useSearchParams } from 'react-router-dom';
 import { LogoMark } from '@/components/shared/Logo';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/store/AuthProvider';
+import { useTranslation } from '@/i18n/useTranslation';
 import { EmailAuthForm } from './EmailAuthForm';
 import { GoogleIcon } from './GoogleIcon';
 
-const ERROR_MESSAGES: Record<string, string> = {
-  access_denied: 'Sign-in was cancelled.',
-};
-
 export function LoginPage() {
   const { status, login } = useAuth();
+  const { t } = useTranslation();
   const [params] = useSearchParams();
   const hasError = params.has('error');
   const errorCode = params.get('error') ?? '';
@@ -30,41 +28,45 @@ export function LoginPage() {
           <LogoMark size={44} />
           <div>
             <p className="text-lg font-bold tracking-[0.18em]">ORBITA</p>
-            <p className="text-sm text-muted">Your life. Your direction.</p>
+            <p className="text-sm text-muted">{t('auth.login.tagline')}</p>
           </div>
         </div>
 
         <div className="card space-y-5 p-6 shadow-pop sm:p-8">
           <div className="text-center">
-            <h1 className="text-base font-semibold">Sign in to continue</h1>
-            <p className="mt-1 text-sm text-muted">Your tasks, goals and habits, wherever you sign in.</p>
+            <h1 className="text-base font-semibold">{t('auth.login.title')}</h1>
+            <p className="mt-1 text-sm text-muted">{t('auth.login.subtitle')}</p>
           </div>
 
-          {hasError && (
-            <div className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
-              {ERROR_MESSAGES[errorCode] ?? 'Could not sign you in. Please try again.'}
-            </div>
-          )}
+          {hasError && (() => {
+            const errorKey = `auth.login.errors.${errorCode}`;
+            const resolved = t(errorKey);
+            return (
+              <div className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
+                {resolved === errorKey ? t('auth.login.errors.default') : resolved}
+              </div>
+            );
+          })()}
 
           {status === 'loading' ? (
-            <div className="grid h-10 place-items-center text-sm text-muted">Checking your session…</div>
+            <div className="grid h-10 place-items-center text-sm text-muted">{t('auth.login.checkingSession')}</div>
           ) : showEmailForm ? (
             <EmailAuthForm onBack={() => setShowEmailForm(false)} />
           ) : (
             <div className="space-y-2.5">
               <Button variant="secondary" className="w-full" onClick={login}>
                 <GoogleIcon />
-                Continue with Google
+                {t('auth.login.continueWithGoogle')}
               </Button>
               <Button variant="ghost" className="w-full" onClick={() => setShowEmailForm(true)}>
                 <Mail className="size-4" />
-                Continue with Email
+                {t('auth.login.continueWithEmail')}
               </Button>
             </div>
           )}
 
           <p className="text-center text-xs text-muted">
-            By continuing you agree this is a personal productivity tool — your data is tied to your account.
+            {t('auth.login.disclaimer')}
           </p>
         </div>
       </div>

@@ -16,9 +16,12 @@ import { useSettings } from '@/store/SettingsProvider';
 import { useForms } from '@/app/providers/formsContext';
 import { useUI } from '@/app/providers/UIProvider';
 import { useToday } from '@/hooks/useToday';
+import { useFormat } from '@/hooks/useFormat';
+import { useTranslation } from '@/i18n/useTranslation';
+import { tNav, tTimeBlockHint, tTimeBlockLabel } from '@/i18n/labels';
 import { MOODS, TIME_BLOCKS } from '@/constants';
 import type { TimeBlock } from '@/types';
-import { addDays, formatLong, partOfDay } from '@/utils/date';
+import { addDays, partOfDay } from '@/utils/date';
 import { dayProgress, mainFocusFor, overdue, plannedFor } from '@/utils/metrics';
 import { progressMessage } from '@/features/dashboard/DashboardPage';
 import { cn } from '@/utils/cn';
@@ -34,6 +37,8 @@ export function MyDayPage() {
   const { confirm, toast } = useUI();
   const nav = useNavigate();
   const t = useToday();
+  const { t: tr, tPlural } = useTranslation();
+  const fmt = useFormat();
   const [showDone, setShowDone] = useState(true);
   const stage = partOfDay(new Date(), settings.eveningStartsAt);
   const items = plannedFor(data, t);
@@ -50,18 +55,18 @@ export function MyDayPage() {
   const moveUnfinished = async () => {
     const ids = open.map((x) => x.task.id);
     if (!ids.length) return;
-    if (await confirm({ title: `Move ${ids.length} unfinished ${ids.length === 1 ? 'task' : 'tasks'} to tomorrow?`, body: 'They keep their history — today will still show they were planned here.', confirmLabel: 'Move to tomorrow' })) {
+    if (await confirm({ title: tPlural('pages.myDay.moveUnfinishedConfirmTitle', ids.length), body: tr('pages.myDay.moveUnfinishedConfirmBody'), confirmLabel: tr('pages.myDay.moveToTomorrow') })) {
       await actions.moveTasks(ids, addDays(t, 1));
-      toast(`Moved ${ids.length} to tomorrow`);
+      toast(tPlural('pages.myDay.movedToTomorrow', ids.length));
     }
   };
 
   return (
     <div>
-      <PageHeader title="My Day" subtitle={formatLong(t)}
+      <PageHeader title={tNav(tr, 'myDay')} subtitle={fmt.long(t)}
         actions={<>
-          <Button variant="secondary" onClick={() => forms.openReflection()}><Moon />{reflection ? 'Edit reflection' : 'Reflect'}</Button>
-          <Button onClick={() => forms.openTask({ date: t })}><Plus />Add task</Button>
+          <Button variant="secondary" onClick={() => forms.openReflection()}><Moon />{reflection ? tr('pages.myDay.editReflection') : tr('pages.myDay.reflect')}</Button>
+          <Button onClick={() => forms.openTask({ date: t })}><Plus />{tr('pages.myDay.addTask')}</Button>
         </>} />
 
       <div className="grid gap-5 lg:grid-cols-12">
@@ -70,21 +75,21 @@ export function MyDayPage() {
           <div className="grid gap-5 md:grid-cols-2">
             <Card className="p-5">
               <div className="flex items-baseline justify-between">
-                <p className="text-sm font-semibold">Today’s progress</p>
+                <p className="text-sm font-semibold">{tr('pages.myDay.todaysProgress')}</p>
                 <p className="text-2xl font-semibold tabular-nums">{p.percent}%</p>
               </div>
-              <ProgressBar value={p.percent} className="mt-3 h-2" label="Today’s progress" />
-              <p className="mt-3 text-sm text-muted">{p.completed} of {p.total} planned tasks completed{bonus.length ? ` · ${bonus.length} bonus ${bonus.length === 1 ? 'activity' : 'activities'}` : ''}</p>
-              <p className="mt-1 text-sm">{progressMessage(p.completed, p.total, stage === 'evening')}</p>
+              <ProgressBar value={p.percent} className="mt-3 h-2" label={tr('pages.myDay.todaysProgress')} />
+              <p className="mt-3 text-sm text-muted">{tPlural('pages.myDay.plannedCompleted', p.total, { completed: p.completed })}{bonus.length ? tPlural('pages.myDay.bonusSuffix', bonus.length) : ''}</p>
+              <p className="mt-1 text-sm">{progressMessage(p.completed, p.total, stage === 'evening', tr, tPlural)}</p>
             </Card>
             <Card className={cn('p-5', focus && focus.task.status !== 'COMPLETED' && 'border-primary/40 bg-gradient-to-br from-primary-soft/70 to-surface')}>
               <div className="flex items-center justify-between">
-                <p className="flex items-center gap-2 text-sm font-semibold"><Star className="size-4 fill-primary text-primary" />Main focus</p>
+                <p className="flex items-center gap-2 text-sm font-semibold"><Star className="size-4 fill-primary text-primary" />{tr('pages.myDay.mainFocus')}</p>
                 {open.length > 0 && (
-                  <Dropdown label="Choose main focus" trigger={(pp) => <Button {...pp} size="sm" variant="ghost">{focus ? 'Change' : 'Choose'}<ChevronDown /></Button>}
+                  <Dropdown label={tr('pages.myDay.chooseMainFocusLabel')} trigger={(pp) => <Button {...pp} size="sm" variant="ghost">{focus ? tr('pages.myDay.change') : tr('pages.myDay.choose')}<ChevronDown /></Button>}
                     items={[
                       ...open.filter((x) => !x.plan.isMainFocus).map((x) => ({ label: x.task.title, onSelect: () => actions.setMainFocus(t, x.task.id) })),
-                      ...(focus ? ['divider' as const, { label: 'Clear main focus', onSelect: () => actions.setMainFocus(t, null) }] : []),
+                      ...(focus ? ['divider' as const, { label: tr('pages.myDay.clearMainFocus'), onSelect: () => actions.setMainFocus(t, null) }] : []),
                     ]} />
                 )}
               </div>
@@ -95,17 +100,17 @@ export function MyDayPage() {
                     <div className="mt-2 flex gap-2 px-3">
                       <Button size="sm" variant={focus.task.status === 'IN_PROGRESS' ? 'soft' : 'secondary'}
                         onClick={() => actions.setTaskStatus(focus.task.id, focus.task.status === 'IN_PROGRESS' ? 'PENDING' : 'IN_PROGRESS')}>
-                        {focus.task.status === 'IN_PROGRESS' ? 'Pause' : 'Start now'}
+                        {focus.task.status === 'IN_PROGRESS' ? tr('pages.myDay.pause') : tr('pages.myDay.startNow')}
                       </Button>
-                      <Button size="sm" onClick={() => actions.setTaskStatus(focus.task.id, 'COMPLETED')}>Complete</Button>
+                      <Button size="sm" onClick={() => actions.setTaskStatus(focus.task.id, 'COMPLETED')}>{tr('pages.myDay.complete')}</Button>
                     </div>
                   )}
-                  {focus.task.status === 'COMPLETED' && <p className="mt-2 px-3 text-sm text-success">Done — the most important thing is behind you.</p>}
+                  {focus.task.status === 'COMPLETED' && <p className="mt-2 px-3 text-sm text-success">{tr('pages.myDay.focusDoneMessage')}</p>}
                 </div>
               ) : (
                 <div className="mt-3">
-                  <p className="text-sm text-muted">Pick the one task that would make today worthwhile, and do it first.</p>
-                  <Button size="sm" className="mt-3" onClick={() => forms.openTask({ date: t, focus: true, prefill: { priority: 'HIGH' } })}><Plus />New focus task</Button>
+                  <p className="text-sm text-muted">{tr('pages.myDay.mainFocusPrompt')}</p>
+                  <Button size="sm" className="mt-3" onClick={() => forms.openTask({ date: t, focus: true, prefill: { priority: 'HIGH' } })}><Plus />{tr('pages.myDay.newFocusTask')}</Button>
                 </div>
               )}
             </Card>
@@ -114,16 +119,16 @@ export function MyDayPage() {
           {/* Overdue */}
           {od.length > 0 && (
             <Card className="border-warning/40">
-              <CardHeader icon={<Clock />} title="From earlier days" subtitle="Still open. You decide where they go."
-                action={<Button size="sm" variant="soft" onClick={async () => { await actions.moveTasks(od.map((x) => x.task.id), t); toast(`Moved ${od.length} to today`); }}>Move all to today</Button>} />
+              <CardHeader icon={<Clock />} title={tr('pages.myDay.fromEarlierTitle')} subtitle={tr('pages.myDay.fromEarlierSubtitle')}
+                action={<Button size="sm" variant="soft" onClick={async () => { await actions.moveTasks(od.map((x) => x.task.id), t); toast(tPlural('pages.myDay.movedToToday', od.length)); }}>{tr('pages.myDay.moveAllToday')}</Button>} />
               <div className="p-2 pt-3">{od.map((x) => <TaskItem key={x.plan.id} task={x.task} plan={x.plan} showDate />)}</div>
             </Card>
           )}
 
           {/* Time blocks */}
           <Card>
-            <CardHeader icon={<CheckCircle2 />} title="Plan for today" subtitle={`${open.length} to do · ${done.length} done`}
-              action={open.length > 0 && stage === 'evening' ? <Button size="sm" variant="ghost" onClick={moveUnfinished}>Move unfinished to tomorrow</Button> : undefined} />
+            <CardHeader icon={<CheckCircle2 />} title={tr('pages.myDay.planForToday')} subtitle={tr('pages.myDay.planSubtitle', { open: open.length, done: done.length })}
+              action={open.length > 0 && stage === 'evening' ? <Button size="sm" variant="ghost" onClick={moveUnfinished}>{tr('pages.myDay.moveUnfinishedToTomorrow')}</Button> : undefined} />
             <div className="space-y-4 p-3 pt-4">
               {TIME_BLOCKS.map((b) => {
                 const list = open.filter((x) => x.task.timeBlock === b.id);
@@ -131,10 +136,10 @@ export function MyDayPage() {
                 return (
                   <section key={b.id}>
                     <div className="mb-1 flex items-center gap-2 px-3 text-xs font-medium text-muted [&_svg]:size-3.5">
-                      {BLOCK_ICON[b.id]}<span>{b.label}</span><span className="text-muted/60">{b.hint}</span>
+                      {BLOCK_ICON[b.id]}<span>{tTimeBlockLabel(tr, b.id)}</span><span className="text-muted/60">{tTimeBlockHint(tr, b.id)}</span>
                     </div>
                     {list.map((x) => <TaskItem key={x.plan.id} task={x.task} plan={x.plan} />)}
-                    <QuickAdd date={t} timeBlock={b.id} placeholder={`Add to ${b.label.toLowerCase()}`} />
+                    <QuickAdd date={t} timeBlock={b.id} placeholder={tr('pages.myDay.addToBlock', { block: tTimeBlockLabel(tr, b.id).toLowerCase() })} />
                   </section>
                 );
               })}
@@ -142,7 +147,7 @@ export function MyDayPage() {
             {done.length > 0 && (
               <div className="border-t border-line p-3">
                 <button onClick={() => setShowDone((s) => !s)} className="flex w-full items-center gap-2 px-3 py-1 text-xs font-medium text-muted">
-                  <ChevronDown className={cn('size-3.5 transition-transform', !showDone && '-rotate-90')} />Completed ({done.length})
+                  <ChevronDown className={cn('size-3.5 transition-transform', !showDone && '-rotate-90')} />{tr('pages.myDay.completedCount', { count: done.length })}
                 </button>
                 {showDone && done.map((x) => <TaskItem key={x.plan.id} task={x.task} plan={x.plan} />)}
               </div>
@@ -152,46 +157,46 @@ export function MyDayPage() {
 
         <div className="space-y-5 lg:col-span-4">
           <Card>
-            <CardHeader icon={<Repeat />} title="Habits" action={<Button size="sm" variant="ghost" onClick={() => nav('/habits')}>Manage</Button>} />
+            <CardHeader icon={<Repeat />} title={tNav(tr, 'habits')} action={<Button size="sm" variant="ghost" onClick={() => nav('/habits')}>{tr('pages.myDay.manage')}</Button>} />
             <div className="p-2 pt-3">
               {habits.length ? habits.map((h) => <HabitRow key={h.id} habit={h} logs={data.habitLogs} date={t} />)
-                : <p className="px-3 pb-3 text-sm text-muted">No active habits. <button className="text-primary hover:underline" onClick={() => forms.openHabit()}>Create one</button>.</p>}
+                : <p className="px-3 pb-3 text-sm text-muted">{tr('pages.myDay.noActiveHabits')} <button className="text-primary hover:underline" onClick={() => forms.openHabit()}>{tr('pages.myDay.createOne')}</button>.</p>}
             </div>
           </Card>
 
           <Card>
-            <CardHeader icon={<Sparkles />} title="Bonus activities" subtitle="Don’t count toward planned progress"
-              action={<Button size="sm" variant="soft" onClick={() => forms.openActivity({ date: t })}><Plus />Add</Button>} />
+            <CardHeader icon={<Sparkles />} title={tr('pages.myDay.bonusActivities')} subtitle={tr('pages.myDay.bonusSubtitle')}
+              action={<Button size="sm" variant="soft" onClick={() => forms.openActivity({ date: t })}><Plus />{tr('common.actions.add')}</Button>} />
             <div className="p-2 pt-3">
               {bonus.length ? bonus.map((a) => <ActivityItem key={a.id} activity={a} />)
-                : <p className="px-3 pb-3 text-sm text-muted">Did something useful that wasn’t planned? Note it here.</p>}
+                : <p className="px-3 pb-3 text-sm text-muted">{tr('pages.myDay.bonusEmpty')}</p>}
             </div>
           </Card>
 
           <Card className="p-5">
-            <p className="flex items-center gap-2 text-sm font-semibold"><Moon className="size-4 text-primary" />Daily reflection</p>
+            <p className="flex items-center gap-2 text-sm font-semibold"><Moon className="size-4 text-primary" />{tr('pages.myDay.dailyReflection')}</p>
             {reflection ? (
               <button onClick={() => forms.openReflection()} className="mt-3 block w-full rounded-xl bg-surface-2/70 p-3 text-left text-sm hover:bg-surface-2">
-                <p className="flex items-center gap-2"><span className="text-xl">{MOODS.find((m) => m.id === reflection.mood)?.emoji}</span>Energy {reflection.energyLevel}/5</p>
-                {reflection.biggestAchievement && <p className="mt-2 text-muted"><span className="font-medium text-ink">Achievement: </span>{reflection.biggestAchievement}</p>}
-                {reflection.tomorrowFocus && <p className="mt-1 text-muted"><span className="font-medium text-ink">Tomorrow: </span>{reflection.tomorrowFocus}</p>}
+                <p className="flex items-center gap-2"><span className="text-xl">{MOODS.find((m) => m.id === reflection.mood)?.emoji}</span>{tr('pages.myDay.energyLevel', { n: reflection.energyLevel })}</p>
+                {reflection.biggestAchievement && <p className="mt-2 text-muted"><span className="font-medium text-ink">{tr('pages.myDay.achievementLabel')}</span>{reflection.biggestAchievement}</p>}
+                {reflection.tomorrowFocus && <p className="mt-1 text-muted"><span className="font-medium text-ink">{tr('pages.myDay.tomorrowLabel')}</span>{reflection.tomorrowFocus}</p>}
               </button>
             ) : (
               <>
-                <p className="mt-2 text-sm text-muted">{stage === 'evening' ? 'The day is winding down. How did it go?' : 'Come back this evening to look back on the day.'}</p>
-                <Button size="sm" variant={stage === 'evening' ? 'primary' : 'secondary'} className="mt-3" onClick={() => forms.openReflection()}>Write reflection</Button>
+                <p className="mt-2 text-sm text-muted">{stage === 'evening' ? tr('pages.myDay.eveningPrompt') : tr('pages.myDay.notEveningYetPrompt')}</p>
+                <Button size="sm" variant={stage === 'evening' ? 'primary' : 'secondary'} className="mt-3" onClick={() => forms.openReflection()}>{tr('pages.myDay.writeReflection')}</Button>
               </>
             )}
           </Card>
 
           <Card className="p-5">
-            <p className="flex items-center gap-2 text-sm font-semibold"><CalendarPlus className="size-4 text-primary" />Tomorrow</p>
-            <p className="mt-2 text-sm text-muted">{tomorrowCount ? `${tomorrowCount} ${tomorrowCount === 1 ? 'task' : 'tasks'} planned so far.` : 'Nothing planned yet.'}</p>
+            <p className="flex items-center gap-2 text-sm font-semibold"><CalendarPlus className="size-4 text-primary" />{tr('pages.myDay.tomorrow')}</p>
+            <p className="mt-2 text-sm text-muted">{tomorrowCount ? tPlural('pages.myDay.tomorrowPlannedCount', tomorrowCount) : tr('pages.myDay.tomorrowNothingPlanned')}</p>
             <div className="mt-3 flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => nav(`/planning/daily?date=${addDays(t, 1)}`)}>Plan tomorrow</Button>
+              <Button size="sm" onClick={() => nav(`/planning/daily?date=${addDays(t, 1)}`)}>{tr('pages.myDay.planTomorrow')}</Button>
               {open.length > 0 && (
-                <RescheduleMenu label="Move all unfinished to…" onPick={async (d) => { await actions.moveTasks(open.map((x) => x.task.id), d); toast(`Moved ${open.length} tasks`); }}
-                  trigger={(pp) => <Button {...pp} size="sm" variant="secondary">Move unfinished…</Button>} />
+                <RescheduleMenu label={tr('pages.myDay.moveAllUnfinishedTo')} onPick={async (d) => { await actions.moveTasks(open.map((x) => x.task.id), d); toast(tPlural('pages.myDay.movedTasksCount', open.length)); }}
+                  trigger={(pp) => <Button {...pp} size="sm" variant="secondary">{tr('pages.myDay.moveUnfinishedEllipsis')}</Button>} />
               )}
             </div>
           </Card>

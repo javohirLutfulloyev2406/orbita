@@ -1,4 +1,5 @@
-import type { DateFormat, ISODate } from '@/types';
+import { common } from '@/i18n/dictionaries/common';
+import type { DateFormat, ISODate, Language } from '@/types';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -46,16 +47,20 @@ export const monthGrid = (anyDayInMonth: ISODate, weekStartsOn: 0 | 1): ISODate[
   return Array.from({ length: 42 }, (_, i) => addDays(first, i));
 };
 
-const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const WEEKDAY_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-export const MONTHS_SHORT = MONTHS.map((m) => m.slice(0, 3));
+// English arrays, kept exported for any caller that hasn't been migrated to
+// the locale-aware functions below yet — behaves exactly as before.
+export const MONTHS = common.en.date.months;
+export const MONTHS_SHORT = common.en.date.monthsShort;
 
-export const weekdayShort = (s: ISODate) => WEEKDAY_SHORT[parseISODate(s).getDay()];
-export const weekdayLong = (s: ISODate) => WEEKDAY_LONG[parseISODate(s).getDay()];
-export const weekdayHeaders = (weekStartsOn: 0 | 1) =>
-  Array.from({ length: 7 }, (_, i) => WEEKDAY_SHORT[(i + weekStartsOn) % 7]);
-export const monthLabel = (s: ISODate) => `${MONTHS[parseISODate(s).getMonth()]} ${yearOf(s)}`;
+const dateStrings = (lang: Language) => common[lang]?.date ?? common.en.date;
+
+export const weekdayShort = (s: ISODate, lang: Language = 'en') => dateStrings(lang).weekdayShort[parseISODate(s).getDay()];
+export const weekdayLong = (s: ISODate, lang: Language = 'en') => dateStrings(lang).weekdayLong[parseISODate(s).getDay()];
+export const weekdayHeaders = (weekStartsOn: 0 | 1, lang: Language = 'en') =>
+  Array.from({ length: 7 }, (_, i) => dateStrings(lang).weekdayShort[(i + weekStartsOn) % 7]);
+export const monthLabel = (s: ISODate, lang: Language = 'en') => `${dateStrings(lang).months[parseISODate(s).getMonth()]} ${yearOf(s)}`;
+export const monthNames = (lang: Language = 'en') => dateStrings(lang).months;
+export const monthNamesShort = (lang: Language = 'en') => dateStrings(lang).monthsShort;
 
 export const formatDate = (s: ISODate, fmt: DateFormat): string => {
   const [y, m, d] = s.split('-');
@@ -64,33 +69,37 @@ export const formatDate = (s: ISODate, fmt: DateFormat): string => {
   return `${d}.${m}.${y}`;
 };
 /** "Monday, 30 November" */
-export const formatLong = (s: ISODate) => {
+export const formatLong = (s: ISODate, lang: Language = 'en') => {
   const d = parseISODate(s);
-  return `${WEEKDAY_LONG[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  const strings = dateStrings(lang);
+  return `${strings.weekdayLong[d.getDay()]}, ${d.getDate()} ${strings.months[d.getMonth()]}`;
 };
-export const formatShort = (s: ISODate) => {
+export const formatShort = (s: ISODate, lang: Language = 'en') => {
   const d = parseISODate(s);
-  return `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`;
+  return `${d.getDate()} ${dateStrings(lang).monthsShort[d.getMonth()]}`;
 };
-export const relativeDayLabel = (s: ISODate, ref: ISODate = today()) => {
+export const relativeDayLabel = (s: ISODate, ref: ISODate = today(), lang: Language = 'en') => {
   const diff = diffDays(s, ref);
-  if (diff === 0) return 'Today';
-  if (diff === 1) return 'Tomorrow';
-  if (diff === -1) return 'Yesterday';
-  return formatShort(s);
+  const strings = dateStrings(lang);
+  if (diff === 0) return strings.today;
+  if (diff === 1) return strings.tomorrow;
+  if (diff === -1) return strings.yesterday;
+  return formatShort(s, lang);
 };
-export const formatTime = (hhmm: string | null, fmt: '24h' | '12h') => {
+export const formatTime = (hhmm: string | null, fmt: '24h' | '12h', lang: Language = 'en') => {
   if (!hhmm) return '';
   if (fmt === '24h') return hhmm;
   const [h, m] = hhmm.split(':').map(Number);
-  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+  const strings = dateStrings(lang);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? strings.am : strings.pm}`;
 };
-export const formatDuration = (mins: number | null) => {
+export const formatDuration = (mins: number | null, lang: Language = 'en') => {
   if (!mins) return '';
-  if (mins < 60) return `${mins} min`;
+  const strings = dateStrings(lang);
+  if (mins < 60) return `${mins} ${strings.minuteUnit}`;
   const h = Math.floor(mins / 60);
   const m = mins % 60;
-  return m ? `${h} h ${m} min` : `${h} h`;
+  return m ? `${h} ${strings.hourUnit} ${m} ${strings.minuteUnit}` : `${h} ${strings.hourUnit}`;
 };
 export const partOfDay = (date = new Date(), eveningStartsAt = 18): 'morning' | 'day' | 'evening' => {
   const h = date.getHours();

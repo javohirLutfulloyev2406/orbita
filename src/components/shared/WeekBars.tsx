@@ -1,10 +1,12 @@
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useThemeColors } from '@/hooks/useThemeColors';
+import { useTranslation } from '@/i18n/useTranslation';
 
 export interface DayBar { label: string; percent: number | null; completed: number; total: number; isToday?: boolean; future?: boolean }
 
 export function WeekBars({ days, height = 180 }: { days: DayBar[]; height?: number }) {
   const c = useThemeColors();
+  const { t, tPlural } = useTranslation();
   const chart = days.map((d) => ({ ...d, value: d.total ? d.percent ?? 0 : 0, track: 100 }));
   return (
     <ResponsiveContainer width="100%" height={height}>
@@ -18,7 +20,7 @@ export function WeekBars({ days, height = 180 }: { days: DayBar[]; height?: numb
             return (
               <div className="rounded-lg border border-line bg-surface px-3 py-2 text-xs shadow-pop">
                 <p className="font-semibold">{d.label}</p>
-                <p className="text-muted">{d.total ? `${d.completed} of ${d.total} tasks · ${d.percent}%` : d.future ? 'Not here yet' : 'Nothing planned'}</p>
+                <p className="text-muted">{d.total ? tPlural('layout.weekBars.tasksSummary', d.total, { completed: d.completed, percent: d.percent ?? 0 }) : d.future ? t('layout.weekBars.notHereYet') : t('layout.weekBars.nothingPlanned')}</p>
               </div>
             );
           }} />

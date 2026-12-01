@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { ISODate } from '@/types';
-import { addMonths, monthGrid, monthLabel, monthKey, parseISODate, weekdayHeaders } from '@/utils/date';
+import { addMonths, monthGrid, monthKey, parseISODate } from '@/utils/date';
+import { useFormat } from '@/hooks/useFormat';
+import { useTranslation } from '@/i18n/useTranslation';
 import { cn } from '@/utils/cn';
 import { Button } from './Button';
 
@@ -10,21 +12,23 @@ export function MonthCalendar({ month, onMonthChange, weekStartsOn, today, selec
   selected?: ISODate | null; onSelect?: (d: ISODate) => void; renderDay?: (d: ISODate) => ReactNode;
   compact?: boolean; headerExtra?: ReactNode;
 }) {
+  const fmt = useFormat();
+  const { t } = useTranslation();
   const days = monthGrid(month, weekStartsOn);
   const mk = monthKey(month);
   return (
     <div>
       <div className="mb-3 flex items-center justify-between gap-2">
-        <h3 className="text-[15px] font-semibold tracking-tight">{monthLabel(month)}</h3>
+        <h3 className="text-[15px] font-semibold tracking-tight">{fmt.monthLabel(month)}</h3>
         <div className="flex items-center gap-1">
           {headerExtra}
-          <Button variant="ghost" size="icon-sm" aria-label="Previous month" onClick={() => onMonthChange(addMonths(month, -1))}><ChevronLeft /></Button>
-          <Button variant="ghost" size="sm" onClick={() => onMonthChange(today)}>Today</Button>
-          <Button variant="ghost" size="icon-sm" aria-label="Next month" onClick={() => onMonthChange(addMonths(month, 1))}><ChevronRight /></Button>
+          <Button variant="ghost" size="icon-sm" aria-label={t('layout.monthCalendar.prevMonthAriaLabel')} onClick={() => onMonthChange(addMonths(month, -1))}><ChevronLeft /></Button>
+          <Button variant="ghost" size="sm" onClick={() => onMonthChange(today)}>{t('common.date.today')}</Button>
+          <Button variant="ghost" size="icon-sm" aria-label={t('layout.monthCalendar.nextMonthAriaLabel')} onClick={() => onMonthChange(addMonths(month, 1))}><ChevronRight /></Button>
         </div>
       </div>
       <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-muted">
-        {weekdayHeaders(weekStartsOn).map((d) => <div key={d} className="py-1">{d}</div>)}
+        {fmt.weekdayHeaders().map((d) => <div key={d} className="py-1">{d}</div>)}
       </div>
       <div className="grid grid-cols-7 gap-1">
         {days.map((d) => {

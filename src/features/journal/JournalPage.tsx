@@ -14,8 +14,11 @@ import { useSettings } from '@/store/SettingsProvider';
 import { useForms } from '@/app/providers/formsContext';
 import { useUI } from '@/app/providers/UIProvider';
 import { useToday } from '@/hooks/useToday';
+import { useFormat } from '@/hooks/useFormat';
+import { useTranslation } from '@/i18n/useTranslation';
+import { tNav, tMood, tCategory } from '@/i18n/labels';
 import type { CategoryId, DailyReflection, JournalEntry } from '@/types';
-import { formatLong, monthLabel, monthKey } from '@/utils/date';
+import { monthKey } from '@/utils/date';
 import { cn } from '@/utils/cn';
 
 type Kind = 'ALL' | 'DAILY' | 'REFLECTION' | 'MEMORY';
@@ -25,20 +28,22 @@ function EntryReader({ entry, onClose }: { entry: JournalEntry; onClose: () => v
   const { actions } = useData();
   const forms = useForms();
   const { confirm, toast } = useUI();
+  const { t } = useTranslation();
+  const fmt = useFormat();
   return (
-    <Drawer open onClose={onClose} title={entry.type === 'MEMORY' ? 'Life memory' : 'Journal entry'}
+    <Drawer open onClose={onClose} title={entry.type === 'MEMORY' ? t('reflect.journal.lifeMemory') : t('reflect.journal.journalEntry')}
       footer={<>
         <Button variant="ghost" className="mr-auto text-danger" onClick={async () => {
-          if (await confirm({ title: 'Delete this entry?', body: 'This can’t be undone.', confirmLabel: 'Delete entry', danger: true })) { await actions.deleteEntry(entry.id); toast('Entry deleted'); onClose(); }
-        }}><Trash2 />Delete</Button>
-        <Button onClick={() => forms.openJournal({ entry })}><Pencil />Edit</Button>
+          if (await confirm({ title: t('reflect.journal.deleteEntryConfirm.title'), body: t('reflect.journal.deleteEntryConfirm.body'), confirmLabel: t('reflect.journal.deleteEntryConfirm.confirmLabel'), danger: true })) { await actions.deleteEntry(entry.id); toast(t('reflect.journal.toast.entryDeleted')); onClose(); }
+        }}><Trash2 />{t('common.actions.delete')}</Button>
+        <Button onClick={() => forms.openJournal({ entry })}><Pencil />{t('common.actions.edit')}</Button>
       </>}>
       <article>
-        <p className="text-sm text-muted">{formatLong(entry.date)}</p>
+        <p className="text-sm text-muted">{fmt.long(entry.date)}</p>
         <h2 className="mt-1 text-2xl font-semibold tracking-tight">{entry.title}</h2>
-        <div className="mt-2 flex flex-wrap gap-1.5"><CategoryBadge id={entry.category} />{entry.tags.map((t) => <Badge key={t}>#{t}</Badge>)}</div>
+        <div className="mt-2 flex flex-wrap gap-1.5"><CategoryBadge id={entry.category} />{entry.tags.map((x) => <Badge key={x}>#{x}</Badge>)}</div>
         {entry.image && <img src={entry.image} alt="" className="mt-5 w-full rounded-2xl object-cover" />}
-        <div className="mt-5 whitespace-pre-wrap text-[15px] leading-7 text-ink/90">{entry.content || <span className="text-muted">No text.</span>}</div>
+        <div className="mt-5 whitespace-pre-wrap text-[15px] leading-7 text-ink/90">{entry.content || <span className="text-muted">{t('reflect.journal.noText')}</span>}</div>
       </article>
     </Drawer>
   );
@@ -48,23 +53,25 @@ function ReflectionReader({ r, onClose }: { r: DailyReflection; onClose: () => v
   const { actions } = useData();
   const forms = useForms();
   const { confirm, toast } = useUI();
+  const { t } = useTranslation();
+  const fmt = useFormat();
   const m = moodMeta(r.mood);
   const rows = [
-    ['Biggest achievement', r.biggestAchievement], ['Could have done better', r.improvement],
-    ['What I learned', r.lessonLearned], ['Tomorrow’s focus', r.tomorrowFocus],
+    [t('reflect.journal.reflectionFields.achievement'), r.biggestAchievement], [t('reflect.journal.reflectionFields.improvement'), r.improvement],
+    [t('reflect.journal.reflectionFields.lesson'), r.lessonLearned], [t('reflect.journal.reflectionFields.tomorrow'), r.tomorrowFocus],
   ];
   return (
-    <Drawer open onClose={onClose} title="Daily reflection"
+    <Drawer open onClose={onClose} title={t('reflect.journal.dailyReflection')}
       footer={<>
         <Button variant="ghost" className="mr-auto text-danger" onClick={async () => {
-          if (await confirm({ title: 'Delete this reflection?', confirmLabel: 'Delete', danger: true })) { await actions.deleteReflection(r.id); toast('Reflection deleted'); onClose(); }
-        }}><Trash2 />Delete</Button>
-        <Button onClick={() => { onClose(); forms.openReflection({ date: r.date }); }}><Pencil />Edit</Button>
+          if (await confirm({ title: t('reflect.journal.deleteReflectionConfirm.title'), confirmLabel: t('common.actions.delete'), danger: true })) { await actions.deleteReflection(r.id); toast(t('reflect.journal.toast.reflectionDeleted')); onClose(); }
+        }}><Trash2 />{t('common.actions.delete')}</Button>
+        <Button onClick={() => { onClose(); forms.openReflection({ date: r.date }); }}><Pencil />{t('common.actions.edit')}</Button>
       </>}>
-      <p className="text-sm text-muted">{formatLong(r.date)}</p>
+      <p className="text-sm text-muted">{fmt.long(r.date)}</p>
       <div className="mt-3 flex items-center gap-4 rounded-2xl bg-surface-2/70 p-4">
         <span className="text-4xl">{m.emoji}</span>
-        <div><p className="font-semibold">{m.label}</p><p className="text-sm text-muted">Energy {r.energyLevel} of 5</p></div>
+        <div><p className="font-semibold">{tMood(t, r.mood)}</p><p className="text-sm text-muted">{t('reflect.journal.energyOf5', { level: r.energyLevel })}</p></div>
       </div>
       <dl className="mt-5 space-y-4">
         {rows.map(([k, v]) => (
@@ -79,6 +86,8 @@ export function JournalPage() {
   const { data } = useData();
   const { settings } = useSettings();
   const forms = useForms();
+  const { t: translate } = useTranslation();
+  const fmt = useFormat();
   const t = useToday();
   const [params, setParams] = useSearchParams();
   const [kind, setKind] = useState<Kind>('ALL');
@@ -124,22 +133,22 @@ export function JournalPage() {
 
   return (
     <div>
-      <PageHeader title="Journal" subtitle="Private to you. Stored only in this browser."
+      <PageHeader title={tNav(translate, 'journal')} subtitle={translate('reflect.journal.subtitle')}
         actions={<>
-          <Button variant="secondary" onClick={() => forms.openReflection()}><Moon />Reflection</Button>
-          <Button variant="secondary" onClick={() => forms.openJournal({ type: 'MEMORY' })}><Heart />Memory</Button>
-          <Button onClick={() => forms.openJournal()}><PenLine />Write</Button>
+          <Button variant="secondary" onClick={() => forms.openReflection()}><Moon />{translate('reflect.journal.actions.reflection')}</Button>
+          <Button variant="secondary" onClick={() => forms.openJournal({ type: 'MEMORY' })}><Heart />{translate('reflect.journal.actions.memory')}</Button>
+          <Button onClick={() => forms.openJournal()}><PenLine />{translate('reflect.journal.actions.write')}</Button>
         </>} />
 
       <div className="grid gap-6 lg:grid-cols-12">
         <aside className="space-y-4 lg:col-span-4 xl:col-span-3">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
-            <Input aria-label="Search journal" placeholder="Search your journal" value={q} onChange={(e) => setQ(e.target.value)} className="pl-10" />
+            <Input aria-label={translate('reflect.journal.search.aria')} placeholder={translate('reflect.journal.search.placeholder')} value={q} onChange={(e) => setQ(e.target.value)} className="pl-10" />
           </div>
           <div className="scroll-thin overflow-x-auto">
             <Segmented size="sm" value={kind} onChange={setKind} className="w-full"
-              options={[{ value: 'ALL', label: 'All' }, { value: 'DAILY', label: 'Journal' }, { value: 'REFLECTION', label: 'Reflections' }, { value: 'MEMORY', label: 'Memories' }]} />
+              options={[{ value: 'ALL', label: translate('reflect.journal.filters.all') }, { value: 'DAILY', label: translate('reflect.journal.filters.journal') }, { value: 'REFLECTION', label: translate('reflect.journal.filters.reflections') }, { value: 'MEMORY', label: translate('reflect.journal.filters.memories') }]} />
           </div>
           <div className="card p-4">
             <MonthCalendar compact month={calMonth} onMonthChange={setCalMonth} weekStartsOn={settings.weekStartsOn} today={t}
@@ -149,12 +158,12 @@ export function JournalPage() {
           </div>
           <div className="card space-y-3 p-4">
             <div className="grid grid-cols-2 gap-2">
-              <label className="text-xs text-muted">From<Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-1 py-1.5 text-xs" /></label>
-              <label className="text-xs text-muted">To<Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="mt-1 py-1.5 text-xs" /></label>
+              <label className="text-xs text-muted">{translate('reflect.journal.filters.from')}<Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-1 py-1.5 text-xs" /></label>
+              <label className="text-xs text-muted">{translate('reflect.journal.filters.to')}<Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="mt-1 py-1.5 text-xs" /></label>
             </div>
-            <Select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value as CategoryId | 'ALL')} className="py-2">
-              <option value="ALL">All categories</option>
-              {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+            <Select aria-label={translate('reflect.journal.filters.categoryAria')} value={category} onChange={(e) => setCategory(e.target.value as CategoryId | 'ALL')} className="py-2">
+              <option value="ALL">{translate('reflect.journal.filters.allCategories')}</option>
+              {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{tCategory(translate, c.id)}</option>)}
             </Select>
             {tags.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
@@ -164,20 +173,20 @@ export function JournalPage() {
                 ))}
               </div>
             )}
-            {filtered && <Button size="sm" variant="ghost" onClick={clear}><X />Clear filters</Button>}
+            {filtered && <Button size="sm" variant="ghost" onClick={clear}><X />{translate('reflect.journal.filters.clear')}</Button>}
           </div>
         </aside>
 
         <div className="lg:col-span-8 xl:col-span-9">
           {items.length === 0 ? (
-            <div className="card"><EmptyState icon={<BookOpen />} title={filtered ? 'No entries match these filters' : 'Your journal is empty'}
-              body={filtered ? 'Try a different search or date range.' : 'Write a few lines about today — what happened, how it felt, what you noticed.'}
-              action={filtered ? <Button variant="secondary" onClick={clear}>Clear filters</Button> : <Button onClick={() => forms.openJournal()}><PenLine />Write first entry</Button>} /></div>
+            <div className="card"><EmptyState icon={<BookOpen />} title={filtered ? translate('reflect.journal.emptyFiltered.title') : translate('reflect.journal.emptyBlank.title')}
+              body={filtered ? translate('reflect.journal.emptyFiltered.body') : translate('reflect.journal.emptyBlank.body')}
+              action={filtered ? <Button variant="secondary" onClick={clear}>{translate('reflect.journal.filters.clear')}</Button> : <Button onClick={() => forms.openJournal()}><PenLine />{translate('reflect.journal.writeFirstEntry')}</Button>} /></div>
           ) : (
             <div className="space-y-8">
               {groups.map(([mk, list]) => (
                 <section key={mk}>
-                  <h2 className="mb-3 text-sm font-semibold text-muted">{monthLabel(`${mk}-01`)}</h2>
+                  <h2 className="mb-3 text-sm font-semibold text-muted">{fmt.monthLabel(`${mk}-01`)}</h2>
                   <ol className="relative space-y-3 border-l border-line pl-5">
                     {list.map((i) => (
                       <li key={i.kind === 'entry' ? i.entry.id : i.r.id} className="relative">
@@ -186,7 +195,7 @@ export function JournalPage() {
                         {i.kind === 'entry' ? (
                           <button onClick={() => setParams({ entry: i.entry.id })} className="card flex w-full gap-4 p-4 text-left transition-colors hover:border-primary/40">
                             <div className="min-w-0 flex-1">
-                              <p className="text-xs text-muted">{formatLong(i.date)} · {i.entry.type === 'MEMORY' ? 'Life memory' : 'Journal'}</p>
+                              <p className="text-xs text-muted">{fmt.long(i.date)} · {i.entry.type === 'MEMORY' ? translate('reflect.journal.kindLabels.memory') : translate('reflect.journal.kindLabels.journal')}</p>
                               <p className="mt-1 font-semibold">{i.entry.title}</p>
                               <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted">{i.entry.content}</p>
                               {i.entry.tags.length > 0 && <div className="mt-2 flex flex-wrap gap-1">{i.entry.tags.map((x) => <Badge key={x}>#{x}</Badge>)}</div>}
@@ -197,8 +206,8 @@ export function JournalPage() {
                           <button onClick={() => setParams({ reflection: i.r.id })} className="card flex w-full items-start gap-4 p-4 text-left transition-colors hover:border-primary/40">
                             <span className="text-3xl">{moodMeta(i.r.mood).emoji}</span>
                             <div className="min-w-0 flex-1">
-                              <p className="text-xs text-muted">{formatLong(i.date)} · Reflection · energy {i.r.energyLevel}/5</p>
-                              <p className="mt-1 line-clamp-2 text-sm">{i.r.biggestAchievement || i.r.lessonLearned || 'Reflection'}</p>
+                              <p className="text-xs text-muted">{fmt.long(i.date)} · {translate('reflect.journal.reflectionLine', { energy: i.r.energyLevel })}</p>
+                              <p className="mt-1 line-clamp-2 text-sm">{i.r.biggestAchievement || i.r.lessonLearned || translate('reflect.journal.reflectionFallback')}</p>
                             </div>
                           </button>
                         )}

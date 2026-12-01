@@ -17,17 +17,23 @@ import { useData } from '@/store/DataProvider';
 import { useSettings } from '@/store/SettingsProvider';
 import { useForms } from '@/app/providers/formsContext';
 import { useToday } from '@/hooks/useToday';
+import { useFormat } from '@/hooks/useFormat';
+import { useTranslation } from '@/i18n/useTranslation';
+import { tNav } from '@/i18n/labels';
 import { moodMeta } from '@/constants';
-import { addDays, formatDuration, formatLong, monthKey, partOfDay, relativeDayLabel, startOfWeek, weekDays, weekdayShort, yearOf } from '@/utils/date';
+import { addDays, monthKey, partOfDay, startOfWeek, weekDays, yearOf } from '@/utils/date';
 import { dayProgress, goalProgress, mainFocusFor, overdue, plannedFor } from '@/utils/metrics';
 
-export function progressMessage(completed: number, total: number, evening: boolean) {
-  if (!total) return 'Your day is open. Add the few things that matter most.';
-  if (completed === total) return 'Everything you planned is done. Well earned.';
-  if (evening) return `You completed ${completed} of ${total} planned tasks. Review what matters most and adjust tomorrow.`;
-  if (completed === 0) return 'Make today count. Focus on what matters.';
-  if (completed / total < 0.5) return 'Good start. Keep the momentum going.';
-  return 'Steady progress. Keep going.';
+type TFn = (path: string, vars?: Record<string, string | number>) => string;
+type TPluralFn = (path: string, count: number, vars?: Record<string, string | number>) => string;
+
+export function progressMessage(completed: number, total: number, evening: boolean, t: TFn, tPlural: TPluralFn) {
+  if (!total) return t('pages.dashboard.progressEmpty');
+  if (completed === total) return t('pages.dashboard.progressAllDone');
+  if (evening) return tPlural('pages.dashboard.progressEvening', total, { completed });
+  if (completed === 0) return t('pages.dashboard.progressZero');
+  if (completed / total < 0.5) return t('pages.dashboard.progressStarted');
+  return t('pages.dashboard.progressSteady');
 }
 
 export function DashboardPage() {
@@ -36,6 +42,8 @@ export function DashboardPage() {
   const forms = useForms();
   const nav = useNavigate();
   const t = useToday();
+  const { t: tr, tPlural } = useTranslation();
+  const fmt = useFormat();
   const stage = partOfDay(new Date(), settings.eveningStartsAt);
   const today = plannedFor(data, t);
   const progress = dayProgress(data, t);
@@ -48,13 +56,13 @@ export function DashboardPage() {
   const ws = startOfWeek(t, settings.weekStartsOn);
   const week = weekDays(ws).map((d) => {
     const p = dayProgress(data, d);
-    return { label: weekdayShort(d), percent: p.percent, completed: p.completed, total: p.total, isToday: d === t, future: d > t };
+    return { label: fmt.weekdayShort(d), percent: p.percent, completed: p.completed, total: p.total, isToday: d === t, future: d > t };
   });
   const monthlyGoals = data.goals.filter((g) => g.type === 'MONTHLY' && monthKey(g.targetDate) === monthKey(t) && g.status !== 'CANCELLED').slice(0, 3);
   const yearlyGoals = data.goals.filter((g) => g.type === 'YEARLY' && yearOf(g.targetDate) === yearOf(t) && g.status !== 'CANCELLED');
   const latestEntry = [...data.journal].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))[0];
   const latestReflection = [...data.reflections].sort((a, b) => b.date.localeCompare(a.date))[0];
-  const greeting = stage === 'morning' ? 'Good morning' : stage === 'day' ? 'Good afternoon' : 'Good evening';
+  const greeting = stage === 'morning' ? tr('pages.dashboard.greetingMorning') : stage === 'day' ? tr('pages.dashboard.greetingAfternoon') : tr('pages.dashboard.greetingEvening');
   const name = settings.displayName.split(' ')[0];
   const open = today.filter((x) => x.task.status !== 'COMPLETED');
   // Open tasks first so new and remaining work is always visible; completed ones follow.
@@ -69,25 +77,25 @@ export function DashboardPage() {
           <div className="pointer-events-none absolute -bottom-32 left-1/3 size-72 rounded-full bg-[#4F35B5]/30 blur-3xl" />
           <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center">
             <div className="min-w-0 flex-1">
-              <p className="text-sm text-white/60">{formatLong(t)}</p>
+              <p className="text-sm text-white/60">{fmt.long(t)}</p>
               <h1 className="mt-1 text-[28px] font-semibold leading-tight tracking-tight sm:text-[32px]">{greeting}{name ? `, ${name}` : ''}</h1>
-              <p className="mt-2 max-w-md text-[15px] leading-relaxed text-white/75">{progressMessage(progress.completed, progress.total, stage === 'evening')}</p>
+              <p className="mt-2 max-w-md text-[15px] leading-relaxed text-white/75">{progressMessage(progress.completed, progress.total, stage === 'evening', tr, tPlural)}</p>
               <div className="mt-5 flex flex-wrap gap-2">
                 {stage === 'morning' && (
-                  <Link to="/my-day" className="inline-flex items-center gap-2 rounded-xl bg-white px-3.5 py-2 text-sm font-medium text-[#17172B] hover:bg-white/90"><Sunrise className="size-4" />Review today’s plan</Link>
+                  <Link to="/my-day" className="inline-flex items-center gap-2 rounded-xl bg-white px-3.5 py-2 text-sm font-medium text-[#17172B] hover:bg-white/90"><Sunrise className="size-4" />{tr('pages.dashboard.reviewPlan')}</Link>
                 )}
                 {stage === 'day' && (
-                  <Link to="/my-day" className="inline-flex items-center gap-2 rounded-xl bg-white px-3.5 py-2 text-sm font-medium text-[#17172B] hover:bg-white/90"><Sun className="size-4" />Open My Day</Link>
+                  <Link to="/my-day" className="inline-flex items-center gap-2 rounded-xl bg-white px-3.5 py-2 text-sm font-medium text-[#17172B] hover:bg-white/90"><Sun className="size-4" />{tr('pages.dashboard.openMyDay')}</Link>
                 )}
                 {stage === 'evening' && !reflectedToday && (
-                  <button onClick={() => forms.openReflection()} className="inline-flex items-center gap-2 rounded-xl bg-white px-3.5 py-2 text-sm font-medium text-[#17172B] hover:bg-white/90"><Moon className="size-4" />Reflect on today</button>
+                  <button onClick={() => forms.openReflection()} className="inline-flex items-center gap-2 rounded-xl bg-white px-3.5 py-2 text-sm font-medium text-[#17172B] hover:bg-white/90"><Moon className="size-4" />{tr('pages.dashboard.reflectToday')}</button>
                 )}
                 {stage === 'evening' && (
-                  <Link to={`/planning/daily?date=${addDays(t, 1)}`} className="inline-flex items-center gap-2 rounded-xl bg-white/10 px-3.5 py-2 text-sm font-medium hover:bg-white/15"><CalendarPlus className="size-4" />Plan tomorrow</Link>
+                  <Link to={`/planning/daily?date=${addDays(t, 1)}`} className="inline-flex items-center gap-2 rounded-xl bg-white/10 px-3.5 py-2 text-sm font-medium hover:bg-white/15"><CalendarPlus className="size-4" />{tr('pages.dashboard.planTomorrow')}</Link>
                 )}
                 {od.length > 0 && settings.notificationPreferences.overdueReminders && (
                   <Link to="/my-day" className="inline-flex items-center gap-2 rounded-xl bg-white/10 px-3.5 py-2 text-sm font-medium hover:bg-white/15">
-                    <Clock className="size-4" />{od.length} earlier {od.length === 1 ? 'task' : 'tasks'} to review
+                    <Clock className="size-4" />{tPlural('pages.dashboard.earlierToReview', od.length)}
                   </Link>
                 )}
               </div>
@@ -95,42 +103,42 @@ export function DashboardPage() {
             <OrbitRing value={progress.percent} size={148} light>
               <div>
                 <p className="text-3xl font-semibold tabular-nums">{progress.percent}%</p>
-                <p className="text-xs text-white/60">{progress.completed}/{progress.total} tasks</p>
+                <p className="text-xs text-white/60">{tr('pages.dashboard.ringTasks', { completed: progress.completed, total: progress.total })}</p>
               </div>
             </OrbitRing>
           </div>
         </section>
 
         <Card className="flex flex-col p-5 lg:col-span-4">
-          <div className="flex items-center gap-2 text-sm font-semibold"><Star className="size-4 fill-primary text-primary" />Main focus</div>
+          <div className="flex items-center gap-2 text-sm font-semibold"><Star className="size-4 fill-primary text-primary" />{tr('pages.dashboard.mainFocus')}</div>
           {focus ? (
             <div className="mt-3 flex flex-1 flex-col">
-              <p className="text-xs text-muted">Eat that frog — do this first.</p>
+              <p className="text-xs text-muted">{tr('pages.dashboard.mainFocusHint')}</p>
               <p className={`mt-2 text-lg font-semibold leading-snug ${focus.task.status === 'COMPLETED' ? 'text-muted line-through' : ''}`}>{focus.task.title}</p>
               <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted">
                 <PriorityBadge p={focus.task.priority} /><CategoryBadge id={focus.task.category} />
-                {focus.task.estimatedDuration ? <span className="inline-flex items-center gap-1"><Clock className="size-3" />{formatDuration(focus.task.estimatedDuration)}</span> : null}
+                {focus.task.estimatedDuration ? <span className="inline-flex items-center gap-1"><Clock className="size-3" />{fmt.duration(focus.task.estimatedDuration)}</span> : null}
               </div>
               <div className="mt-auto flex gap-2 pt-5">
                 {focus.task.status === 'COMPLETED' ? (
-                  <Button variant="secondary" className="flex-1" onClick={() => actions.setTaskStatus(focus.task.id, 'PENDING')}>Reopen</Button>
+                  <Button variant="secondary" className="flex-1" onClick={() => actions.setTaskStatus(focus.task.id, 'PENDING')}>{tr('pages.dashboard.reopen')}</Button>
                 ) : (
                   <>
                     <Button variant={focus.task.status === 'IN_PROGRESS' ? 'soft' : 'secondary'} className="flex-1"
                       onClick={() => actions.setTaskStatus(focus.task.id, focus.task.status === 'IN_PROGRESS' ? 'PENDING' : 'IN_PROGRESS')}>
-                      {focus.task.status === 'IN_PROGRESS' ? <><Pause />Pause</> : <><Play />Start</>}
+                      {focus.task.status === 'IN_PROGRESS' ? <><Pause />{tr('pages.dashboard.pause')}</> : <><Play />{tr('pages.dashboard.start')}</>}
                     </Button>
-                    <Button className="flex-1" onClick={() => actions.setTaskStatus(focus.task.id, 'COMPLETED')}><Check />Complete</Button>
+                    <Button className="flex-1" onClick={() => actions.setTaskStatus(focus.task.id, 'COMPLETED')}><Check />{tr('pages.dashboard.complete')}</Button>
                   </>
                 )}
               </div>
             </div>
           ) : (
             <div className="flex flex-1 flex-col justify-center">
-              <p className="mt-2 text-sm text-muted">What is the one task that would make today worthwhile?</p>
+              <p className="mt-2 text-sm text-muted">{tr('pages.dashboard.mainFocusPrompt')}</p>
               <div className="mt-4 flex flex-wrap gap-2">
-                <Button onClick={() => forms.openTask({ date: t, focus: true, prefill: { priority: 'HIGH' } })}><Plus />Set main focus</Button>
-                {open.length > 0 && <Button variant="secondary" onClick={() => nav('/my-day')}>Pick from today</Button>}
+                <Button onClick={() => forms.openTask({ date: t, focus: true, prefill: { priority: 'HIGH' } })}><Plus />{tr('pages.dashboard.setMainFocus')}</Button>
+                {open.length > 0 && <Button variant="secondary" onClick={() => nav('/my-day')}>{tr('pages.dashboard.pickFromToday')}</Button>}
               </div>
             </div>
           )}
@@ -140,17 +148,17 @@ export function DashboardPage() {
       {/* ---------- Quick actions ---------- */}
       <div className="scroll-thin -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:px-0 lg:grid-cols-6">
         {[
-          { label: 'Add task', icon: CheckSquare, fn: () => forms.openTask({ date: t }) },
-          { label: 'Create goal', icon: Target, fn: () => forms.openGoal() },
-          { label: 'Write journal', icon: PenLine, fn: () => forms.openJournal() },
-          { label: 'Log habit', icon: Repeat, fn: () => nav('/habits') },
-          { label: 'Add activity', icon: Sparkles, fn: () => forms.openActivity() },
-          { label: 'Quick capture', icon: Zap, fn: () => forms.openCapture() },
+          { key: 'quickAddTask', icon: CheckSquare, fn: () => forms.openTask({ date: t }) },
+          { key: 'quickAddGoal', icon: Target, fn: () => forms.openGoal() },
+          { key: 'quickAddJournal', icon: PenLine, fn: () => forms.openJournal() },
+          { key: 'quickAddHabit', icon: Repeat, fn: () => nav('/habits') },
+          { key: 'quickAddActivity', icon: Sparkles, fn: () => forms.openActivity() },
+          { key: 'quickAddCapture', icon: Zap, fn: () => forms.openCapture() },
         ].map((a) => (
-          <button key={a.label} onClick={a.fn}
+          <button key={a.key} onClick={a.fn}
             className="flex shrink-0 items-center gap-2.5 rounded-2xl border border-line/70 bg-surface px-4 py-3 text-sm font-medium shadow-card transition-colors hover:border-primary/40">
             <span className="grid size-8 place-items-center rounded-lg bg-primary-soft text-primary dark:text-[rgb(196,180,255)]"><a.icon className="size-4" /></span>
-            {a.label}
+            {tr(`pages.dashboard.${a.key}`)}
           </button>
         ))}
       </div>
@@ -158,30 +166,30 @@ export function DashboardPage() {
       {/* ---------- Today & habits ---------- */}
       <div className="grid gap-5 lg:grid-cols-12">
         <Card className="lg:col-span-7">
-          <CardHeader icon={<ListChecks />} title="Today’s plan" subtitle={`${progress.completed} of ${progress.total} completed`}
+          <CardHeader icon={<ListChecks />} title={tr('pages.dashboard.todaysPlan')} subtitle={tr('pages.dashboard.completedOfTotal', { completed: progress.completed, total: progress.total })}
             action={<>
-              <Button size="sm" variant="ghost" onClick={() => nav('/my-day')}>View all</Button>
-              <Button size="sm" variant="soft" onClick={() => forms.openTask({ date: t })}><Plus />Add</Button>
+              <Button size="sm" variant="ghost" onClick={() => nav('/my-day')}>{tr('pages.dashboard.viewAll')}</Button>
+              <Button size="sm" variant="soft" onClick={() => forms.openTask({ date: t })}><Plus />{tr('common.actions.add')}</Button>
             </>} />
           <div className="p-2 pt-3">
             {today.length === 0 ? (
-              <EmptyState compact icon={<ListChecks />} title="Nothing planned yet" body="Add two or three tasks that move your goals forward." action={<Button size="sm" onClick={() => forms.openTask({ date: t })}><Plus />Add a task</Button>} />
+              <EmptyState compact icon={<ListChecks />} title={tr('pages.dashboard.nothingPlannedTitle')} body={tr('pages.dashboard.nothingPlannedBody')} action={<Button size="sm" onClick={() => forms.openTask({ date: t })}><Plus />{tr('pages.dashboard.addTask')}</Button>} />
             ) : (
               <>
                 {todayList.slice(0, 10).map((x) => <TaskItem key={x.plan.id} task={x.task} plan={x.plan} />)}
-                {today.length > 10 && <button onClick={() => nav('/my-day')} className="w-full rounded-xl px-3 py-2 text-left text-sm text-primary hover:bg-surface-2">+ {today.length - 10} more in My Day</button>}
+                {today.length > 10 && <button onClick={() => nav('/my-day')} className="w-full rounded-xl px-3 py-2 text-left text-sm text-primary hover:bg-surface-2">{tr('pages.dashboard.moreInMyDay', { count: today.length - 10 })}</button>}
               </>
             )}
           </div>
         </Card>
 
         <Card className="lg:col-span-5">
-          <CardHeader icon={<Repeat />} title="Habits today"
-            subtitle={habits.length ? `${habits.filter((h) => data.habitLogs.some((l) => l.habitId === h.id && l.date === t)).length} of ${habits.length} logged` : undefined}
-            action={<Button size="sm" variant="ghost" onClick={() => nav('/habits')}>All habits</Button>} />
+          <CardHeader icon={<Repeat />} title={tr('pages.dashboard.habitsToday')}
+            subtitle={habits.length ? tr('pages.dashboard.habitsLoggedOfTotal', { logged: habits.filter((h) => data.habitLogs.some((l) => l.habitId === h.id && l.date === t)).length, total: habits.length }) : undefined}
+            action={<Button size="sm" variant="ghost" onClick={() => nav('/habits')}>{tr('pages.dashboard.allHabits')}</Button>} />
           <div className="p-2 pt-3">
             {habits.length === 0
-              ? <EmptyState compact icon={<Repeat />} title="No habits yet" body="Small, repeatable actions add up." action={<Button size="sm" onClick={() => forms.openHabit()}><Plus />Create habit</Button>} />
+              ? <EmptyState compact icon={<Repeat />} title={tr('pages.dashboard.noHabitsTitle')} body={tr('pages.dashboard.noHabitsBody')} action={<Button size="sm" onClick={() => forms.openHabit()}><Plus />{tr('pages.dashboard.createHabit')}</Button>} />
               : habits.map((h) => <HabitRow key={h.id} habit={h} logs={data.habitLogs} date={t} />)}
           </div>
         </Card>
@@ -190,20 +198,20 @@ export function DashboardPage() {
       {/* ---------- Week & goals ---------- */}
       <div className="grid gap-5 lg:grid-cols-12">
         <Card className="lg:col-span-7">
-          <CardHeader icon={<CalendarPlus />} title="This week" subtitle="Planned tasks completed each day"
-            action={<Button size="sm" variant="ghost" onClick={() => nav('/planning/weekly')}>Plan week</Button>} />
+          <CardHeader icon={<CalendarPlus />} title={tr('pages.dashboard.thisWeek')} subtitle={tr('pages.dashboard.weekSubtitle')}
+            action={<Button size="sm" variant="ghost" onClick={() => nav('/planning/weekly')}>{tr('pages.dashboard.planWeek')}</Button>} />
           <div className="px-3 pb-4 pt-2"><WeekBars days={week} /></div>
         </Card>
         <Card className="lg:col-span-5">
-          <CardHeader icon={<Target />} title="Goals" subtitle="This month"
-            action={<Button size="sm" variant="ghost" onClick={() => nav('/goals')}>All goals</Button>} />
+          <CardHeader icon={<Target />} title={tNav(tr, 'goals')} subtitle={tr('pages.dashboard.thisMonth')}
+            action={<Button size="sm" variant="ghost" onClick={() => nav('/goals')}>{tr('pages.dashboard.allGoals')}</Button>} />
           <div className="space-y-2 p-4">
             {monthlyGoals.length === 0
-              ? <EmptyState compact icon={<Target />} title="No goals for this month" action={<Button size="sm" onClick={() => forms.openGoal({ type: 'MONTHLY' })}><Plus />Add monthly goal</Button>} />
+              ? <EmptyState compact icon={<Target />} title={tr('pages.dashboard.noGoalsTitle')} action={<Button size="sm" onClick={() => forms.openGoal({ type: 'MONTHLY' })}><Plus />{tr('pages.dashboard.addMonthlyGoal')}</Button>} />
               : monthlyGoals.map((g) => <GoalCard key={g.id} goal={g} milestones={data.milestones} compact onOpen={() => nav(`/goals?goal=${g.id}`)} />)}
             {yearlyGoals.length > 0 && (
               <div className="pt-2">
-                <p className="mb-2 text-xs font-medium text-muted">This year</p>
+                <p className="mb-2 text-xs font-medium text-muted">{tr('pages.dashboard.thisYear')}</p>
                 <div className="space-y-2.5">
                   {yearlyGoals.slice(0, 3).map((g) => {
                     const p = goalProgress(g, data.milestones);
@@ -225,21 +233,21 @@ export function DashboardPage() {
       {/* ---------- Bonus, tomorrow, journal ---------- */}
       <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
         <Card>
-          <CardHeader icon={<Sparkles />} title="Bonus activities" subtitle="Unplanned, still worth noting"
-            action={<Button size="sm" variant="soft" onClick={() => forms.openActivity({ date: t })}><Plus />Add</Button>} />
+          <CardHeader icon={<Sparkles />} title={tr('pages.dashboard.bonusActivities')} subtitle={tr('pages.dashboard.bonusSubtitle')}
+            action={<Button size="sm" variant="soft" onClick={() => forms.openActivity({ date: t })}><Plus />{tr('common.actions.add')}</Button>} />
           <div className="p-2 pt-3">
             {bonus.length === 0
-              ? <p className="px-3 pb-3 text-sm text-muted">Helped someone, learned something, fixed something? Record it here — it won’t affect your planned progress.</p>
+              ? <p className="px-3 pb-3 text-sm text-muted">{tr('pages.dashboard.bonusEmpty')}</p>
               : bonus.map((a) => <ActivityItem key={a.id} activity={a} />)}
           </div>
         </Card>
 
         <Card>
-          <CardHeader icon={<CalendarPlus />} title="Tomorrow" subtitle={formatLong(addDays(t, 1))}
-            action={<Button size="sm" variant="soft" onClick={() => nav(`/planning/daily?date=${addDays(t, 1)}`)}>Plan tomorrow</Button>} />
+          <CardHeader icon={<CalendarPlus />} title={tr('pages.dashboard.tomorrow')} subtitle={fmt.long(addDays(t, 1))}
+            action={<Button size="sm" variant="soft" onClick={() => nav(`/planning/daily?date=${addDays(t, 1)}`)}>{tr('pages.dashboard.planTomorrow')}</Button>} />
           <div className="p-2 pt-3">
             {tomorrow.length === 0
-              ? <p className="px-3 pb-3 text-sm text-muted">Nothing planned yet. A few minutes tonight makes tomorrow morning easier.</p>
+              ? <p className="px-3 pb-3 text-sm text-muted">{tr('pages.dashboard.tomorrowEmpty')}</p>
               : tomorrow.slice(0, 5).map((x) => (
                 <div key={x.plan.id} className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm">
                   {x.plan.isMainFocus ? <Star className="size-3.5 fill-primary text-primary" /> : <span className="ml-1 mr-0.5 size-1.5 rounded-full bg-muted/50" />}
@@ -247,28 +255,28 @@ export function DashboardPage() {
                   <CategoryBadge id={x.task.category} />
                 </div>
               ))}
-            {tomorrow.length > 5 && <p className="px-3 pb-2 text-xs text-muted">+ {tomorrow.length - 5} more</p>}
+            {tomorrow.length > 5 && <p className="px-3 pb-2 text-xs text-muted">{tr('pages.dashboard.moreCount', { count: tomorrow.length - 5 })}</p>}
           </div>
         </Card>
 
         <Card className="md:col-span-2 lg:col-span-1">
-          <CardHeader icon={<BookOpen />} title="Journal"
-            action={<Button size="sm" variant="soft" onClick={() => forms.openJournal()}><PenLine />Write</Button>} />
+          <CardHeader icon={<BookOpen />} title={tNav(tr, 'journal')}
+            action={<Button size="sm" variant="soft" onClick={() => forms.openJournal()}><PenLine />{tr('pages.dashboard.write')}</Button>} />
           <div className="p-5 pt-3">
             {latestEntry ? (
               <button onClick={() => nav(`/journal?entry=${latestEntry.id}`)} className="block w-full rounded-xl bg-surface-2/70 p-4 text-left hover:bg-surface-2">
-                <p className="text-xs text-muted">{relativeDayLabel(latestEntry.date)}</p>
+                <p className="text-xs text-muted">{fmt.relativeDay(latestEntry.date)}</p>
                 <p className="mt-1 font-semibold">{latestEntry.title}</p>
                 <p className="mt-1 line-clamp-3 text-sm leading-relaxed text-muted">{latestEntry.content}</p>
               </button>
-            ) : <p className="text-sm text-muted">Your journal is empty. Write a few lines about today.</p>}
+            ) : <p className="text-sm text-muted">{tr('pages.dashboard.journalEmpty')}</p>}
             {latestReflection && (
               <p className="mt-3 flex items-center gap-2 text-xs text-muted">
                 <span className="text-base">{moodMeta(latestReflection.mood).emoji}</span>
-                Last reflection {relativeDayLabel(latestReflection.date).toLowerCase()} · energy {latestReflection.energyLevel}/5
+                {tr('pages.dashboard.lastReflection', { relative: fmt.relativeDay(latestReflection.date).toLowerCase(), energy: latestReflection.energyLevel })}
               </p>
             )}
-            <button onClick={() => nav('/journal')} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">Open journal<ArrowRight className="size-3.5" /></button>
+            <button onClick={() => nav('/journal')} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">{tr('pages.dashboard.openJournal')}<ArrowRight className="size-3.5" /></button>
           </div>
         </Card>
       </div>

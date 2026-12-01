@@ -1,5 +1,6 @@
 import { createBrowserRouter, Navigate, Link } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { useTranslation } from '@/i18n/useTranslation';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
 import { MyDayPage } from '@/features/myday/MyDayPage';
@@ -18,10 +19,11 @@ import { SettingsPage } from '@/features/settings/SettingsPage';
 import { TasksPage } from '@/features/tasks/TasksPage';
 
 function NotFound() {
+  const { t } = useTranslation();
   return (
     <div className="grid place-items-center py-24 text-center">
-      <p className="text-lg font-semibold">This page doesn’t exist.</p>
-      <Link to="/" className="mt-2 text-sm text-primary hover:underline">Go to Dashboard</Link>
+      <p className="text-lg font-semibold">{t('common.notFound.message')}</p>
+      <Link to="/" className="mt-2 text-sm text-primary hover:underline">{t('common.notFound.backToDashboard')}</Link>
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { Button } from './Button';
+import { useTranslation } from '@/i18n/useTranslation';
 
 function useOverlayBehaviour(open: boolean, onClose: () => void, panel: React.RefObject<HTMLDivElement>) {
   useEffect(() => {
@@ -29,6 +30,7 @@ export function Modal({ open, onClose, title, children, footer, size = 'md' }: {
   open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; size?: 'sm' | 'md' | 'lg';
 }) {
   const panel = useRef<HTMLDivElement>(null);
+  const { t } = useTranslation();
   useOverlayBehaviour(open, onClose, panel);
   if (!open) return null;
   return createPortal(
@@ -41,7 +43,7 @@ export function Modal({ open, onClose, title, children, footer, size = 'md' }: {
         )}>
         <div className="flex items-center justify-between gap-3 px-6 pb-2 pt-5">
           <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
-          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close"><X /></Button>
+          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('layout.overlay.closeAriaLabel')}><X /></Button>
         </div>
         <div className="scroll-thin flex-1 overflow-y-auto px-6 pb-4 pt-2">{children}</div>
         {footer && <div className="safe-bottom flex items-center justify-end gap-2 border-t border-line px-6 py-4">{footer}</div>}
@@ -56,6 +58,7 @@ export function Drawer({ open, onClose, title, children, footer }: {
   open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
+  const { t } = useTranslation();
   useOverlayBehaviour(open, onClose, panel);
   if (!open) return null;
   return createPortal(
@@ -64,7 +67,7 @@ export function Drawer({ open, onClose, title, children, footer }: {
       <div ref={panel} role="dialog" aria-modal="true" className="anim-left relative flex h-full w-full max-w-lg flex-col bg-surface shadow-pop">
         <div className="flex items-center justify-between gap-3 border-b border-line px-6 py-4">
           <h2 className="min-w-0 truncate text-lg font-semibold tracking-tight">{title}</h2>
-          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close"><X /></Button>
+          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('layout.overlay.closeAriaLabel')}><X /></Button>
         </div>
         <div className="scroll-thin flex-1 overflow-y-auto px-6 py-5">{children}</div>
         {footer && <div className="safe-bottom flex items-center justify-end gap-2 border-t border-line px-6 py-4">{footer}</div>}

@@ -6,6 +6,7 @@ import { useAuth } from '@/store/AuthProvider';
 import { useData } from '@/store/DataProvider';
 import { useSettings } from '@/store/SettingsProvider';
 import { useUI } from '@/app/providers/UIProvider';
+import { useTranslation } from '@/i18n/useTranslation';
 import { dataService } from '@/services/dataService';
 import { readLegacyLocalData } from '@/services/legacyLocalData';
 import { settingsService } from '@/services/settingsService';
@@ -27,6 +28,7 @@ export function LocalDataImportBanner() {
   const { data, actions } = useData();
   const { replace } = useSettings();
   const { toast, confirm } = useUI();
+  const { t } = useTranslation();
   const [legacy, setLegacy] = useState<OrbitaData | null>(null);
   const accountItemCount = Object.values(data).reduce((n, collection) => n + collection.length, 0);
 
@@ -46,15 +48,15 @@ export function LocalDataImportBanner() {
 
   const doImport = async () => {
     if (!(await confirm({
-      title: 'Import your previous local data?',
-      body: 'This brings in tasks, goals, habits and journal entries saved in this browser before you signed in, and adds them to your account.',
-      confirmLabel: 'Import',
+      title: t('auth.onboarding.import.confirmTitle'),
+      body: t('auth.onboarding.import.confirmBody'),
+      confirmLabel: t('auth.onboarding.import.confirmLabel'),
     }))) return;
     // Re-check right before writing: the account may no longer be empty if
     // something was created between this banner appearing and this click.
     const stillEmpty = Object.values(data).every((collection) => collection.length === 0);
     if (!stillEmpty) {
-      toast('Your account now has data of its own, so this import was cancelled to avoid overwriting it.', 'error');
+      toast(t('auth.onboarding.import.toastAccountNotEmpty'), 'error');
       dismiss();
       return;
     }
@@ -66,12 +68,12 @@ export function LocalDataImportBanner() {
       const settings = await dataService.importBundle(bundle);
       replace(settings);
       await actions.reloadAll();
-      toast('Previous local data imported');
+      toast(t('auth.onboarding.import.toastSuccess'));
       dismiss();
     } catch (e) {
       // Don't dismiss on failure — the legacy data is untouched, so offer the
       // import again next time instead of silently giving up on it forever.
-      toast(e instanceof Error ? e.message : 'Import failed. You can try again.', 'error');
+      toast(e instanceof Error ? e.message : t('auth.onboarding.import.toastFailure'), 'error');
     }
   };
 
@@ -79,16 +81,16 @@ export function LocalDataImportBanner() {
     <div className="card mb-5 flex items-start gap-3 border-primary/30 bg-primary-soft/40 p-4">
       <Database className="mt-0.5 size-5 shrink-0 text-primary" />
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold">Data from before you signed in</p>
+        <p className="text-sm font-semibold">{t('auth.onboarding.import.title')}</p>
         <p className="mt-0.5 text-sm text-muted">
-          This browser has ORBITA data from before you had an account. Import it into your account now, or dismiss to keep starting fresh.
+          {t('auth.onboarding.import.description')}
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button size="sm" onClick={doImport}>Import it</Button>
-          <Button size="sm" variant="secondary" onClick={dismiss}>Not now</Button>
+          <Button size="sm" onClick={doImport}>{t('auth.onboarding.import.importButton')}</Button>
+          <Button size="sm" variant="secondary" onClick={dismiss}>{t('auth.onboarding.import.notNow')}</Button>
         </div>
       </div>
-      <button aria-label="Dismiss" className="shrink-0 text-muted opacity-60 hover:opacity-100" onClick={dismiss}><X className="size-4" /></button>
+      <button aria-label={t('auth.onboarding.import.dismissAriaLabel')} className="shrink-0 text-muted opacity-60 hover:opacity-100" onClick={dismiss}><X className="size-4" /></button>
     </div>
   );
 }

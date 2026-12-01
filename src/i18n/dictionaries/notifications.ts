@@ -1,0 +1,42 @@
+export const notifications = {
+  en: {
+    overdueTitle: { one: '{{count}} earlier task is still open', other: '{{count}} earlier tasks are still open' },
+    overdueBody: 'Decide whether to move them to today, another day, or let them go.',
+    chooseFocusTitle: 'Choose today’s main focus',
+    chooseFocusBody: 'Pick the one task that would make today worthwhile.',
+    reflectTitle: 'Reflect on today',
+    reflectBody: 'Two minutes: mood, energy, one lesson.',
+    tomorrowTitle: 'Tomorrow is still open',
+    tomorrowBody: 'Plan a few tasks so you can start fast.',
+    habitsLeftTitle: { one: '{{count}} habit left for today', other: '{{count}} habits left for today' },
+    habitsLeftBody: 'Log them when you’re done.',
+    inboxTitle: { one: '{{count}} item in your Inbox', other: '{{count}} items in your Inbox' },
+    inboxBody: 'Turn captured ideas into tasks, goals or notes.',
+  },
+  ru: {
+    overdueTitle: {
+      one: 'Ещё {{count}} задача не закрыта',
+      few: 'Ещё {{count}} задачи не закрыты',
+      many: 'Ещё {{count}} задач не закрыты',
+    },
+    overdueBody: 'Решите: перенести их на сегодня, на другой день, или отпустить.',
+    chooseFocusTitle: 'Выберите главный фокус на сегодня',
+    chooseFocusBody: 'Выберите одну задачу, которая сделает сегодняшний день значимым.',
+    reflectTitle: 'Отрефлексируйте сегодняшний день',
+    reflectBody: 'Две минуты: настроение, энергия, один урок.',
+    tomorrowTitle: 'На завтра пока ничего не запланировано',
+    tomorrowBody: 'Спланируйте несколько задач, чтобы быстро начать день.',
+    habitsLeftTitle: {
+      one: 'Осталась {{count}} привычка на сегодня',
+      few: 'Осталось {{count}} привычки на сегодня',
+      many: 'Осталось {{count}} привычек на сегодня',
+    },
+    habitsLeftBody: 'Отметьте их, когда выполните.',
+    inboxTitle: {
+      one: '{{count}} элемент во Входящих',
+      few: '{{count}} элемента во Входящих',
+      many: '{{count}} элементов во Входящих',
+    },
+    inboxBody: 'Превратите заметки в задачи, цели или записи.',
+  },
+};

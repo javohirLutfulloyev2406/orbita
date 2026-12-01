@@ -5,12 +5,16 @@ import { Modal } from '@/components/ui/Overlay';
 import { CategorySelect } from '@/components/shared/pickers';
 import { useData } from '@/store/DataProvider';
 import { useUI } from '@/app/providers/UIProvider';
+import { useTranslation } from '@/i18n/useTranslation';
+import { useFormat } from '@/hooks/useFormat';
 import type { ActivityFormOpts } from '@/app/providers/formsContext';
 import { today } from '@/utils/date';
 
 export function ActivityForm({ activity, date, prefill, onSaved, onClose }: ActivityFormOpts & { onClose: () => void }) {
   const { actions } = useData();
   const { toast } = useUI();
+  const { t } = useTranslation();
+  const fmt = useFormat();
   const [title, setTitle] = useState(activity?.title ?? prefill?.title ?? '');
   const [description, setDescription] = useState(activity?.description ?? prefill?.description ?? '');
   const [category, setCategory] = useState(activity?.category ?? prefill?.category ?? 'personal');
@@ -20,31 +24,31 @@ export function ActivityForm({ activity, date, prefill, onSaved, onClose }: Acti
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) { setError('Describe what you did.'); return; }
+    if (!title.trim()) { setError(t('reflect.activities.form.errors.titleRequired')); return; }
     const input = { title, description, category, date: d, duration };
     if (activity) await actions.updateActivity(activity.id, input); else await actions.createActivity(input);
-    toast(activity ? 'Activity saved' : 'Activity recorded');
+    toast(activity ? t('reflect.activities.toast.saved') : t('reflect.activities.toast.recorded'));
     onSaved?.();
     onClose();
   };
 
   return (
-    <Modal open onClose={onClose} title={activity ? 'Edit activity' : 'Record a bonus activity'}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="activity-form">{activity ? 'Save activity' : 'Record activity'}</Button></>}>
+    <Modal open onClose={onClose} title={activity ? t('reflect.activities.form.editTitle') : t('reflect.activities.form.newTitle')}
+      footer={<><Button variant="secondary" onClick={onClose}>{t('common.actions.cancel')}</Button><Button type="submit" form="activity-form">{activity ? t('reflect.activities.form.saveActivity') : t('reflect.activities.form.recordActivity')}</Button></>}>
       <form id="activity-form" onSubmit={submit} className="space-y-4">
-        <p className="text-[13px] text-muted">Useful things you did that weren’t on the plan. They’re kept separately and don’t change your planned-task progress.</p>
+        <p className="text-[13px] text-muted">{t('reflect.activities.form.hint')}</p>
         <div>
-          <Input data-autofocus aria-label="What did you do?" placeholder="e.g. Helped a colleague with a bug" value={title} onChange={(e) => { setTitle(e.target.value); setError(''); }} className="h-12 text-base font-medium" />
+          <Input data-autofocus aria-label={t('reflect.activities.form.titleAria')} placeholder={t('reflect.activities.form.titlePlaceholder')} value={title} onChange={(e) => { setTitle(e.target.value); setError(''); }} className="h-12 text-base font-medium" />
           {error && <p className="mt-1 text-xs text-danger">{error}</p>}
         </div>
-        <Textarea aria-label="Details" placeholder="Details (optional)" value={description} onChange={(e) => setDescription(e.target.value)} className="min-h-[64px]" />
+        <Textarea aria-label={t('reflect.activities.form.detailsAria')} placeholder={t('reflect.activities.form.detailsPlaceholder')} value={description} onChange={(e) => setDescription(e.target.value)} className="min-h-[64px]" />
         <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Date" htmlFor="a-date"><Input id="a-date" type="date" value={d} onChange={(e) => setD(e.target.value)} /></Field>
-          <Field label="Category" htmlFor="a-cat"><CategorySelect id="a-cat" value={category} onChange={setCategory} /></Field>
-          <Field label="Duration" htmlFor="a-dur">
+          <Field label={t('reflect.activities.form.date')} htmlFor="a-date"><Input id="a-date" type="date" value={d} onChange={(e) => setD(e.target.value)} /></Field>
+          <Field label={t('reflect.activities.form.category')} htmlFor="a-cat"><CategorySelect id="a-cat" value={category} onChange={setCategory} /></Field>
+          <Field label={t('reflect.activities.form.duration')} htmlFor="a-dur">
             <Select id="a-dur" value={duration ?? ''} onChange={(e) => setDuration(e.target.value ? Number(e.target.value) : null)}>
-              <option value="">Not tracked</option>
-              {[5, 10, 15, 20, 30, 45, 60, 90, 120].map((m) => <option key={m} value={m}>{m < 60 ? `${m} min` : `${m / 60} h`}</option>)}
+              <option value="">{t('reflect.activities.form.notTracked')}</option>
+              {[5, 10, 15, 20, 30, 45, 60, 90, 120].map((m) => <option key={m} value={m}>{fmt.duration(m)}</option>)}
             </Select>
           </Field>
         </div>

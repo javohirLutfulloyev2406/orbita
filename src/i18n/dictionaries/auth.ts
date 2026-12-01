@@ -1,0 +1,106 @@
+/** Sign-in surface: the Google/email login page, the email+password fallback
+ * form (EmailAuthForm), and copy for the one-time legacy-localStorage import
+ * banner shown to brand-new accounts (LocalDataImportBanner — grouped under
+ * `onboarding` here since it's part of the first-run experience). */
+export const auth = {
+  en: {
+    login: {
+      tagline: 'Your life. Your direction.',
+      title: 'Sign in to continue',
+      subtitle: 'Your tasks, goals and habits, wherever you sign in.',
+      checkingSession: 'Checking your session…',
+      continueWithGoogle: 'Continue with Google',
+      continueWithEmail: 'Continue with Email',
+      disclaimer: 'By continuing you agree this is a personal productivity tool — your data is tied to your account.',
+      errors: {
+        access_denied: 'Sign-in was cancelled.',
+        default: 'Could not sign you in. Please try again.',
+      },
+    },
+    emailForm: {
+      emailLabel: 'Email',
+      emailPlaceholder: 'you@example.com',
+      passwordLabel: 'Password',
+      confirmPasswordLabel: 'Confirm password',
+      showPassword: 'Show password',
+      hidePassword: 'Hide password',
+      submitRegister: 'Create account',
+      submitLogin: 'Sign in',
+      submitLoading: 'Please wait…',
+      switchToRegister: "Don't have an account? Create one",
+      switchToLogin: 'Already have an account? Sign in',
+      back: 'Back',
+      errors: {
+        invalidEmail: 'Enter a valid email address.',
+        passwordTooShort: 'Password must be at least 8 characters.',
+        passwordMismatch: 'Passwords do not match.',
+        generic: 'Something went wrong. Please try again.',
+      },
+    },
+    onboarding: {
+      import: {
+        title: 'Data from before you signed in',
+        description: 'This browser has ORBITA data from before you had an account. Import it into your account now, or dismiss to keep starting fresh.',
+        importButton: 'Import it',
+        notNow: 'Not now',
+        dismissAriaLabel: 'Dismiss',
+        confirmTitle: 'Import your previous local data?',
+        confirmBody: 'This brings in tasks, goals, habits and journal entries saved in this browser before you signed in, and adds them to your account.',
+        confirmLabel: 'Import',
+        toastAccountNotEmpty: 'Your account now has data of its own, so this import was cancelled to avoid overwriting it.',
+        toastSuccess: 'Previous local data imported',
+        toastFailure: 'Import failed. You can try again.',
+      },
+    },
+  },
+  ru: {
+    login: {
+      tagline: 'Твоя жизнь. Твой курс.',
+      title: 'Войдите, чтобы продолжить',
+      subtitle: 'Ваши задачи, цели и привычки — где бы вы ни вошли.',
+      checkingSession: 'Проверяем сессию…',
+      continueWithGoogle: 'Войти через Google',
+      continueWithEmail: 'Войти по email',
+      disclaimer: 'Продолжая, вы соглашаетесь, что это инструмент для личной продуктивности — ваши данные привязаны к вашему аккаунту.',
+      errors: {
+        access_denied: 'Вход был отменён.',
+        default: 'Не удалось выполнить вход. Попробуйте ещё раз.',
+      },
+    },
+    emailForm: {
+      emailLabel: 'Email',
+      emailPlaceholder: 'you@example.com',
+      passwordLabel: 'Пароль',
+      confirmPasswordLabel: 'Подтвердите пароль',
+      showPassword: 'Показать пароль',
+      hidePassword: 'Скрыть пароль',
+      submitRegister: 'Создать аккаунт',
+      submitLogin: 'Войти',
+      submitLoading: 'Подождите…',
+      switchToRegister: 'Нет аккаунта? Создайте его',
+      switchToLogin: 'Уже есть аккаунт? Войти',
+      back: 'Назад',
+      errors: {
+        invalidEmail: 'Введите корректный email-адрес.',
+        passwordTooShort: 'Пароль должен содержать не менее 8 символов.',
+        passwordMismatch: 'Пароли не совпадают.',
+        generic: 'Что-то пошло не так. Попробуйте ещё раз.',
+      },
+    },
+    onboarding: {
+      import: {
+        title: 'Данные с момента до входа в аккаунт',
+        description: 'В этом браузере есть данные ORBITA, сохранённые до создания аккаунта. Импортируйте их в свой аккаунт сейчас или отклоните, чтобы начать с чистого листа.',
+        importButton: 'Импортировать',
+        notNow: 'Не сейчас',
+        dismissAriaLabel: 'Закрыть',
+        confirmTitle: 'Импортировать прошлые локальные данные?',
+        confirmBody: 'Это перенесёт задачи, цели, привычки и записи дневника, сохранённые в этом браузере до входа, и добавит их в ваш аккаунт.',
+        confirmLabel: 'Импортировать',
+        toastAccountNotEmpty: 'В вашем аккаунте уже появились собственные данные, поэтому импорт отменён, чтобы не перезаписать их.',
+        toastSuccess: 'Прошлые локальные данные импортированы',
+        toastFailure: 'Не удалось выполнить импорт. Попробуйте ещё раз.',
+      },
+    },
+  },
+};

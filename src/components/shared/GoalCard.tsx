@@ -1,13 +1,17 @@
 import { CalendarDays } from 'lucide-react';
 import { ProgressBar } from '@/components/ui/Progress';
 import { Badge } from '@/components/ui/Misc';
-import { categoryMeta, goalStatusLabel } from '@/constants';
+import { categoryMeta } from '@/constants';
+import { useTranslation } from '@/i18n/useTranslation';
+import { tCategory, tGoalStatus } from '@/i18n/labels';
+import { useFormat } from '@/hooks/useFormat';
 import type { Goal, GoalMilestone } from '@/types';
 import { goalProgress } from '@/utils/metrics';
-import { formatShort } from '@/utils/date';
 import { cn } from '@/utils/cn';
 
 export function GoalCard({ goal, milestones, onOpen, compact }: { goal: Goal; milestones: GoalMilestone[]; onOpen?: () => void; compact?: boolean }) {
+  const { t, tPlural } = useTranslation();
+  const fmt = useFormat();
   const p = goalProgress(goal, milestones);
   const cat = categoryMeta(goal.category);
   const ms = milestones.filter((m) => m.goalId === goal.id);
@@ -21,13 +25,13 @@ export function GoalCard({ goal, milestones, onOpen, compact }: { goal: Goal; mi
             <p className="text-sm font-semibold leading-snug">{goal.title}</p>
             <span className="text-sm font-semibold tabular-nums text-primary dark:text-[rgb(196,180,255)]">{p}%</span>
           </div>
-          <ProgressBar value={p} className="mt-2" tone={goal.status === 'COMPLETED' ? 'success' : 'primary'} label={`${goal.title} progress`} />
+          <ProgressBar value={p} className="mt-2" tone={goal.status === 'COMPLETED' ? 'success' : 'primary'} label={t('layout.goalCard.progressAriaLabel', { title: goal.title })} />
           {!compact && (
             <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-muted">
-              <Badge color={cat.color}>{cat.label}</Badge>
-              {goal.status !== 'IN_PROGRESS' && <Badge>{goalStatusLabel(goal.status)}</Badge>}
-              <span className="inline-flex items-center gap-1"><CalendarDays className="size-3" />{formatShort(goal.targetDate)}</span>
-              {ms.length > 0 && <span>{ms.filter((m) => m.completed).length}/{ms.length} milestones</span>}
+              <Badge color={cat.color}>{tCategory(t, cat.id)}</Badge>
+              {goal.status !== 'IN_PROGRESS' && <Badge>{tGoalStatus(t, goal.status)}</Badge>}
+              <span className="inline-flex items-center gap-1"><CalendarDays className="size-3" />{fmt.short(goal.targetDate)}</span>
+              {ms.length > 0 && <span>{tPlural('layout.goalCard.milestones', ms.length, { completed: ms.filter((m) => m.completed).length })}</span>}
             </div>
           )}
         </div>

@@ -4,6 +4,7 @@ import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Overlay';
 import { ERROR_EVENT } from '@/store/DataProvider';
+import { useTranslation } from '@/i18n/useTranslation';
 import { cn } from '@/utils/cn';
 
 type Tone = 'success' | 'info' | 'error';
@@ -17,6 +18,7 @@ interface UICtx {
 const Ctx = createContext<UICtx | null>(null);
 
 export function UIProvider({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [confirmState, setConfirmState] = useState<(ConfirmOpts & { resolve: (v: boolean) => void }) | null>(null);
   const seq = useRef(0);
@@ -43,27 +45,27 @@ export function UIProvider({ children }: { children: ReactNode }) {
       {children}
       <Modal open={!!confirmState} onClose={() => closeConfirm(false)} title={confirmState?.title ?? ''} size="sm"
         footer={<>
-          <Button variant="secondary" onClick={() => closeConfirm(false)}>Cancel</Button>
+          <Button variant="secondary" onClick={() => closeConfirm(false)}>{t('common.actions.cancel')}</Button>
           <Button variant={confirmState?.danger ? 'danger' : 'primary'} onClick={() => closeConfirm(true)} data-autofocus>
-            {confirmState?.confirmLabel ?? 'Confirm'}
+            {confirmState?.confirmLabel ?? t('common.actions.confirm')}
           </Button>
         </>}>
         {confirmState?.body && <p className="text-sm text-muted">{confirmState.body}</p>}
       </Modal>
       {createPortal(
         <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-20 z-[60] flex flex-col items-center gap-2 px-4 lg:bottom-6 lg:items-end lg:pr-6">
-          {toasts.map((t) => (
-            <div key={t.id} className="anim-up pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-xl bg-navy px-4 py-3 text-sm text-white shadow-pop dark:bg-surface-2 dark:text-ink">
-              {t.tone === 'success' && <CheckCircle2 className="size-4 shrink-0 text-success" />}
-              {t.tone === 'info' && <Info className="size-4 shrink-0 text-[rgb(196,180,255)]" />}
-              {t.tone === 'error' && <AlertCircle className="size-4 shrink-0 text-danger" />}
-              <span className="flex-1">{t.message}</span>
-              {t.action && (
-                <button className={cn('font-semibold text-[rgb(196,180,255)] hover:underline')} onClick={() => { t.action!.onClick(); dismiss(t.id); }}>
-                  {t.action.label}
+          {toasts.map((item) => (
+            <div key={item.id} className="anim-up pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-xl bg-navy px-4 py-3 text-sm text-white shadow-pop dark:bg-surface-2 dark:text-ink">
+              {item.tone === 'success' && <CheckCircle2 className="size-4 shrink-0 text-success" />}
+              {item.tone === 'info' && <Info className="size-4 shrink-0 text-[rgb(196,180,255)]" />}
+              {item.tone === 'error' && <AlertCircle className="size-4 shrink-0 text-danger" />}
+              <span className="flex-1">{item.message}</span>
+              {item.action && (
+                <button className={cn('font-semibold text-[rgb(196,180,255)] hover:underline')} onClick={() => { item.action!.onClick(); dismiss(item.id); }}>
+                  {item.action.label}
                 </button>
               )}
-              <button aria-label="Dismiss" onClick={() => dismiss(t.id)} className="opacity-60 hover:opacity-100"><X className="size-4" /></button>
+              <button aria-label={t('common.actions.dismiss')} onClick={() => dismiss(item.id)} className="opacity-60 hover:opacity-100"><X className="size-4" /></button>
             </div>
           ))}
         </div>,

@@ -12,13 +12,17 @@ import { useData } from '@/store/DataProvider';
 import { useSettings } from '@/store/SettingsProvider';
 import { useForms } from '@/app/providers/formsContext';
 import { useToday } from '@/hooks/useToday';
+import { useFormat } from '@/hooks/useFormat';
+import { useTranslation } from '@/i18n/useTranslation';
 import { categoryMeta, PRIORITY_RANK } from '@/constants';
-import { endOfMonth, formatLong, formatShort, monthKey, monthLabel, startOfMonth } from '@/utils/date';
+import { endOfMonth, monthKey, startOfMonth } from '@/utils/date';
 import { dayProgress, goalProgress, plannedFor, rangeProgress } from '@/utils/metrics';
 import { cn } from '@/utils/cn';
 
 export function MonthlyPlanningPage() {
   const t = useToday();
+  const { t: tr, tPlural } = useTranslation();
+  const fmt = useFormat();
   const { settings } = useSettings();
   const { data, actions } = useData();
   const forms = useForms();
@@ -63,59 +67,59 @@ export function MonthlyPlanningPage() {
               );
             }} />
           <div className="mt-2 flex items-center gap-1 sm:hidden">
-            <p className="text-xs text-muted">Tap a day to see its tasks below.</p>
+            <p className="text-xs text-muted">{tr('planning.monthly.tapHint')}</p>
           </div>
         </Card>
 
         <Card>
-          <CardHeader icon={<CalendarDays />} title={formatLong(selected)} subtitle={`${selectedItems.length} planned`}
-            action={<Button size="sm" variant="soft" onClick={() => forms.openTask({ date: selected })}><Plus />Add</Button>} />
+          <CardHeader icon={<CalendarDays />} title={fmt.long(selected)} subtitle={tr('planning.monthly.plannedCount', { count: selectedItems.length })}
+            action={<Button size="sm" variant="soft" onClick={() => forms.openTask({ date: selected })}><Plus />{tr('common.actions.add')}</Button>} />
           <div className="p-2 pt-3">
             {selectedItems.map((x) => <TaskItem key={x.plan.id} task={x.task} plan={x.plan} />)}
-            <QuickAdd date={selected} placeholder={`Add a task for ${formatShort(selected)}`} />
+            <QuickAdd date={selected} placeholder={tr('planning.monthly.addTaskForDate', { date: fmt.short(selected) })} />
           </div>
         </Card>
       </div>
 
       <div className="space-y-5 xl:col-span-4">
         <Card className="p-5">
-          <p className="text-sm font-semibold">{monthLabel(month)}</p>
+          <p className="text-sm font-semibold">{fmt.monthLabel(month)}</p>
           <div className="mt-3 grid grid-cols-2 gap-4">
             <div>
-              <p className="text-xs text-muted">Planned tasks done</p>
+              <p className="text-xs text-muted">{tr('planning.monthly.plannedTasksDone')}</p>
               <p className="text-2xl font-semibold tabular-nums">{mp.percent}%</p>
-              <p className="text-xs text-muted">{mp.completed} of {mp.total}</p>
+              <p className="text-xs text-muted">{tr('planning.monthly.completedOfTotal', { completed: mp.completed, total: mp.total })}</p>
             </div>
             <div>
-              <p className="text-xs text-muted">Monthly goals</p>
+              <p className="text-xs text-muted">{tr('planning.monthly.monthlyGoalsLabel')}</p>
               <p className="text-2xl font-semibold tabular-nums">{goalAvg}%</p>
-              <p className="text-xs text-muted">average progress</p>
+              <p className="text-xs text-muted">{tr('planning.monthly.averageProgress')}</p>
             </div>
           </div>
-          <ProgressBar value={mp.percent} className="mt-4" label="Month progress" />
+          <ProgressBar value={mp.percent} className="mt-4" label={tr('planning.monthly.monthProgress')} />
         </Card>
 
         <Card>
-          <CardHeader icon={<Target />} title="Top monthly goals" subtitle="Keep it to three"
-            action={goals.length < 3 ? <Button size="sm" variant="soft" onClick={() => forms.openGoal({ type: 'MONTHLY', prefill: { startDate: from, targetDate: to } })}><Plus />Add</Button> : undefined} />
+          <CardHeader icon={<Target />} title={tr('planning.monthly.topGoalsTitle')} subtitle={tr('planning.monthly.topGoalsSubtitle')}
+            action={goals.length < 3 ? <Button size="sm" variant="soft" onClick={() => forms.openGoal({ type: 'MONTHLY', prefill: { startDate: from, targetDate: to } })}><Plus />{tr('common.actions.add')}</Button> : undefined} />
           <div className="space-y-2 p-4">
-            {goals.length === 0 && <p className="text-sm text-muted">What three outcomes would make this month a success?</p>}
+            {goals.length === 0 && <p className="text-sm text-muted">{tr('planning.monthly.goalsEmpty')}</p>}
             {goals.slice(0, 3).map((g) => <GoalCard key={g.id} goal={g} milestones={data.milestones} compact onOpen={() => forms.openGoal({ goal: g })} />)}
-            {goals.length > 3 && <p className="text-xs text-muted">+ {goals.length - 3} more monthly goals in Goals</p>}
+            {goals.length > 3 && <p className="text-xs text-muted">{tPlural('planning.monthly.moreGoals', goals.length - 3)}</p>}
           </div>
         </Card>
 
         <Card>
-          <CardHeader icon={<Flag />} title="Milestones this month" />
+          <CardHeader icon={<Flag />} title={tr('planning.monthly.milestonesTitle')} />
           <div className="p-2 pt-3">
-            {milestones.length === 0 ? <p className="px-3 pb-3 text-sm text-muted">No milestones are due this month.</p> : milestones.map((m) => {
+            {milestones.length === 0 ? <p className="px-3 pb-3 text-sm text-muted">{tr('planning.monthly.milestonesEmpty')}</p> : milestones.map((m) => {
               const g = goalById.get(m.goalId);
               return (
                 <div key={m.id} className="flex items-start gap-3 rounded-xl px-3 py-2">
                   <CheckCircle size="sm" checked={m.completed} onChange={() => actions.toggleMilestone(m.id)} label={m.title} />
                   <div className="min-w-0 flex-1">
                     <p className={cn('text-sm', m.completed && 'text-muted line-through')}>{m.title}</p>
-                    {g && <p className="flex items-center gap-1.5 truncate text-xs text-muted"><span className="size-1.5 rounded-full" style={{ background: categoryMeta(g.category).color }} />{g.title} · {formatShort(m.targetDate)}</p>}
+                    {g && <p className="flex items-center gap-1.5 truncate text-xs text-muted"><span className="size-1.5 rounded-full" style={{ background: categoryMeta(g.category).color }} />{g.title} · {fmt.short(m.targetDate)}</p>}
                   </div>
                 </div>
               );
@@ -124,12 +128,12 @@ export function MonthlyPlanningPage() {
         </Card>
 
         <Card>
-          <CardHeader icon={<Star />} title="Important coming up" subtitle="Main focus and high priority" />
+          <CardHeader icon={<Star />} title={tr('planning.monthly.importantTitle')} subtitle={tr('planning.monthly.importantSubtitle')} />
           <div className="p-2 pt-3">
-            {important.length === 0 ? <p className="px-3 pb-3 text-sm text-muted">Nothing high-priority is planned for the rest of this month.</p>
+            {important.length === 0 ? <p className="px-3 pb-3 text-sm text-muted">{tr('planning.monthly.importantEmpty')}</p>
               : important.map((x) => (
                 <button key={x.plan.id} onClick={() => setSelected(x.plan.date)} className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-surface-2/70">
-                  <span className="w-12 shrink-0 text-xs tabular-nums text-muted">{formatShort(x.plan.date)}</span>
+                  <span className="w-12 shrink-0 text-xs tabular-nums text-muted">{fmt.short(x.plan.date)}</span>
                   <span className={cn('min-w-0 flex-1 truncate text-sm', x.task.status === 'COMPLETED' && 'text-muted line-through')}>{x.task.title}</span>
                   {x.plan.isMainFocus && <Star className="size-3.5 shrink-0 fill-primary text-primary" />}
                 </button>

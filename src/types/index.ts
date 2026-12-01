@@ -156,10 +156,12 @@ export interface NotificationPreferences {
   habitReminders: boolean;
 }
 
+export type Language = 'en' | 'ru';
+
 export interface UserSettings {
   displayName: string;
   theme: ThemeMode;
-  language: 'en';
+  language: Language;
   weekStartsOn: 0 | 1; // 0 = Sunday, 1 = Monday
   dateFormat: DateFormat;
   timeFormat: '24h' | '12h';

@@ -3,6 +3,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Field';
 import { useAuth } from '@/store/AuthProvider';
+import { useTranslation } from '@/i18n/useTranslation';
 import { StorageError } from '@/services/storage';
 
 type Mode = 'login' | 'register';
@@ -16,6 +17,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  */
 export function EmailAuthForm({ onBack }: { onBack: () => void }) {
   const { register, loginWithPassword } = useAuth();
+  const { t } = useTranslation();
   const [mode, setMode] = useState<Mode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -25,9 +27,9 @@ export function EmailAuthForm({ onBack }: { onBack: () => void }) {
   const [error, setError] = useState<string | null>(null);
 
   function validate(): string | null {
-    if (!EMAIL_RE.test(email.trim())) return 'Enter a valid email address.';
-    if (password.length < 8) return 'Password must be at least 8 characters.';
-    if (mode === 'register' && password !== confirmPassword) return 'Passwords do not match.';
+    if (!EMAIL_RE.test(email.trim())) return t('auth.emailForm.errors.invalidEmail');
+    if (password.length < 8) return t('auth.emailForm.errors.passwordTooShort');
+    if (mode === 'register' && password !== confirmPassword) return t('auth.emailForm.errors.passwordMismatch');
     return null;
   }
 
@@ -49,7 +51,7 @@ export function EmailAuthForm({ onBack }: { onBack: () => void }) {
       // Success flips AuthProvider's status to 'authenticated' — LoginPage
       // redirects away on its own once that happens, nothing to do here.
     } catch (err) {
-      setError(err instanceof StorageError ? err.message : 'Something went wrong. Please try again.');
+      setError(err instanceof StorageError ? err.message : t('auth.emailForm.errors.generic'));
     } finally {
       setLoading(false);
     }
@@ -63,19 +65,19 @@ export function EmailAuthForm({ onBack }: { onBack: () => void }) {
 
   return (
     <form onSubmit={onSubmit} className="space-y-4" noValidate>
-      <Field label="Email" htmlFor="auth-email">
+      <Field label={t('auth.emailForm.emailLabel')} htmlFor="auth-email">
         <Input
           id="auth-email"
           type="email"
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="you@example.com"
+          placeholder={t('auth.emailForm.emailPlaceholder')}
           disabled={loading}
         />
       </Field>
 
-      <Field label="Password" htmlFor="auth-password">
+      <Field label={t('auth.emailForm.passwordLabel')} htmlFor="auth-password">
         <div className="relative">
           <Input
             id="auth-password"
@@ -88,7 +90,7 @@ export function EmailAuthForm({ onBack }: { onBack: () => void }) {
           />
           <button
             type="button"
-            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            aria-label={showPassword ? t('auth.emailForm.hidePassword') : t('auth.emailForm.showPassword')}
             onClick={() => setShowPassword((v) => !v)}
             className="absolute inset-y-0 right-0 grid w-10 place-items-center text-muted hover:text-ink"
           >
@@ -98,7 +100,7 @@ export function EmailAuthForm({ onBack }: { onBack: () => void }) {
       </Field>
 
       {mode === 'register' && (
-        <Field label="Confirm password" htmlFor="auth-confirm-password">
+        <Field label={t('auth.emailForm.confirmPasswordLabel')} htmlFor="auth-confirm-password">
           <Input
             id="auth-confirm-password"
             type={showPassword ? 'text' : 'password'}
@@ -117,15 +119,15 @@ export function EmailAuthForm({ onBack }: { onBack: () => void }) {
       )}
 
       <Button type="submit" className="w-full" disabled={loading}>
-        {loading ? 'Please wait…' : mode === 'register' ? 'Create account' : 'Sign in'}
+        {loading ? t('auth.emailForm.submitLoading') : mode === 'register' ? t('auth.emailForm.submitRegister') : t('auth.emailForm.submitLogin')}
       </Button>
 
       <div className="flex items-center justify-between text-xs">
         <button type="button" className="font-medium text-primary hover:underline" onClick={switchMode} disabled={loading}>
-          {mode === 'login' ? "Don't have an account? Create one" : 'Already have an account? Sign in'}
+          {mode === 'login' ? t('auth.emailForm.switchToRegister') : t('auth.emailForm.switchToLogin')}
         </button>
         <button type="button" className="text-muted hover:text-ink" onClick={onBack} disabled={loading}>
-          Back
+          {t('auth.emailForm.back')}
         </button>
       </div>
     </form>

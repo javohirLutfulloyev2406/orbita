@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useData } from '@/store/DataProvider';
 import { useSettings } from '@/store/SettingsProvider';
+import { useTranslation } from '@/i18n/useTranslation';
 import { useToday } from './useToday';
 import { addDays, partOfDay } from '@/utils/date';
 import { logSet, mainFocusFor, overdue, plannedFor } from '@/utils/metrics';
@@ -13,7 +14,8 @@ const KEY = 'orbita:dismissed';
 export function useNotifications() {
   const { data } = useData();
   const { settings } = useSettings();
-  const t = useToday();
+  const { t, tPlural } = useTranslation();
+  const todayStr = useToday();
   const [dismissed, setDismissed] = useState<string[]>(() => {
     try { return JSON.parse(sessionStorage.getItem(KEY) ?? '[]') as string[]; } catch { return []; }
   });
@@ -22,22 +24,24 @@ export function useNotifications() {
 
   const all = useMemo<AppNotice[]>(() => {
     const out: AppNotice[] = [];
-    const od = overdue(data, t);
-    if (prefs.overdueReminders && od.length) out.push({ id: `overdue-${t}-${od.length}`, title: `${od.length} earlier ${od.length === 1 ? 'task is' : 'tasks are'} still open`, body: 'Decide whether to move them to today, another day, or let them go.', to: '/my-day' });
-    if (prefs.morningPrompt && stage === 'morning' && !mainFocusFor(data, t) && plannedFor(data, t).length)
-      out.push({ id: `focus-${t}`, title: 'Choose today’s main focus', body: 'Pick the one task that would make today worthwhile.', to: '/my-day' });
-    if (prefs.eveningReflection && stage === 'evening' && !data.reflections.some((r) => r.date === t))
-      out.push({ id: `reflect-${t}`, title: 'Reflect on today', body: 'Two minutes: mood, energy, one lesson.', action: 'reflection' });
-    if (stage === 'evening' && plannedFor(data, addDays(t, 1)).length === 0)
-      out.push({ id: `tomorrow-${t}`, title: 'Tomorrow is still open', body: 'Plan a few tasks so you can start fast.', to: '/planning/daily?date=' + addDays(t, 1) });
+    const od = overdue(data, todayStr);
+    if (prefs.overdueReminders && od.length)
+      out.push({ id: `overdue-${todayStr}-${od.length}`, title: tPlural('notifications.overdueTitle', od.length), body: t('notifications.overdueBody'), to: '/my-day' });
+    if (prefs.morningPrompt && stage === 'morning' && !mainFocusFor(data, todayStr) && plannedFor(data, todayStr).length)
+      out.push({ id: `focus-${todayStr}`, title: t('notifications.chooseFocusTitle'), body: t('notifications.chooseFocusBody'), to: '/my-day' });
+    if (prefs.eveningReflection && stage === 'evening' && !data.reflections.some((r) => r.date === todayStr))
+      out.push({ id: `reflect-${todayStr}`, title: t('notifications.reflectTitle'), body: t('notifications.reflectBody'), action: 'reflection' });
+    if (stage === 'evening' && plannedFor(data, addDays(todayStr, 1)).length === 0)
+      out.push({ id: `tomorrow-${todayStr}`, title: t('notifications.tomorrowTitle'), body: t('notifications.tomorrowBody'), to: '/planning/daily?date=' + addDays(todayStr, 1) });
     if (prefs.habitReminders) {
-      const left = data.habits.filter((h) => h.isActive && !logSet(data.habitLogs, h.id).has(t)).length;
-      if (left && stage !== 'morning') out.push({ id: `habits-${t}-${left}`, title: `${left} ${left === 1 ? 'habit' : 'habits'} left for today`, body: 'Log them when you’re done.', to: '/habits' });
+      const left = data.habits.filter((h) => h.isActive && !logSet(data.habitLogs, h.id).has(todayStr)).length;
+      if (left && stage !== 'morning')
+        out.push({ id: `habits-${todayStr}-${left}`, title: tPlural('notifications.habitsLeftTitle', left), body: t('notifications.habitsLeftBody'), to: '/habits' });
     }
     const inbox = data.inbox.filter((i) => !i.processed).length;
-    if (inbox) out.push({ id: `inbox-${t}-${inbox}`, title: `${inbox} ${inbox === 1 ? 'item' : 'items'} in your Inbox`, body: 'Turn captured ideas into tasks, goals or notes.', to: '/inbox' });
+    if (inbox) out.push({ id: `inbox-${todayStr}-${inbox}`, title: tPlural('notifications.inboxTitle', inbox), body: t('notifications.inboxBody'), to: '/inbox' });
     return out;
-  }, [data, t, prefs, stage]);
+  }, [data, todayStr, prefs, stage, t, tPlural]);
 
   const visible = all.filter((n) => !dismissed.includes(n.id));
   const dismiss = (id: string) => {

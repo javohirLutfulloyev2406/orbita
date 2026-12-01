@@ -10,6 +10,7 @@ import { useSettings } from '@/store/SettingsProvider';
 import { FormsProvider } from '@/app/providers/FormsProvider';
 import { LocalDataImportBanner } from '@/features/onboarding/LocalDataImportBanner';
 import { LogoMark } from '@/components/shared/Logo';
+import { useTranslation } from '@/i18n/useTranslation';
 
 /** Every route under here requires a signed-in user — unauthenticated visitors
  * never reach DataProvider (which would otherwise fire a wave of 401s). */
@@ -38,6 +39,7 @@ function Shell() {
   const { ready } = useData();
   const { user } = useAuth();
   const { settings, update } = useSettings();
+  const { t } = useTranslation();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   // One-time convenience: greetings start from the Google account's name,
   // but stay a local, editable preference (Settings → Profile) from then on.
@@ -64,7 +66,7 @@ function Shell() {
               <Outlet />
             </>
           ) : (
-            <div className="grid h-64 place-items-center text-sm text-muted">Loading your space…</div>
+            <div className="grid h-64 place-items-center text-sm text-muted">{t('layout.shell.loading')}</div>
           )}
         </main>
       </div>
