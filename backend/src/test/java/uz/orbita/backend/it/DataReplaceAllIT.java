@@ -56,8 +56,8 @@ class DataReplaceAllIT extends AbstractIT {
         User u = new User();
         u.setId(UUID.randomUUID());
         u.setCreatedAt(Instant.now());
+        u.setGoogleSub("sub-" + UUID.randomUUID());
         u.setEmail(email);
-        u.setPasswordHash("irrelevant-for-this-test");
         return userRepository.save(u);
     }
 

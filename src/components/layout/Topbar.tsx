@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Download, Monitor, Moon, Search, Settings, Sun, X } from 'lucide-react';
+import { Bell, Download, LogOut, Monitor, Moon, Search, Settings, Sun, X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { LogoMark } from '@/components/shared/Logo';
 import { SearchBox } from '@/features/search/SearchBox';
 import { useSettings } from '@/store/SettingsProvider';
+import { useAuth } from '@/store/AuthProvider';
 import { useNotifications } from '@/hooks/useNotifications';
 import { useForms } from '@/app/providers/formsContext';
 import { exportToFile } from '@/features/settings/exportFile';
@@ -14,12 +15,14 @@ import type { ThemeMode } from '@/types';
 
 export function Topbar() {
   const { settings, update, isDark } = useSettings();
+  const { user, logout } = useAuth();
   const { notices, dismiss, dismissAll } = useNotifications();
   const { openReflection } = useForms();
   const { toast } = useUI();
   const nav = useNavigate();
   const [mobileSearch, setMobileSearch] = useState(false);
-  const initials = (settings.displayName || 'You').split(' ').map((s) => s[0]).join('').slice(0, 2).toUpperCase();
+  const displayName = user?.displayName || user?.email || 'You';
+  const initials = displayName.split(' ').map((s) => s[0]).join('').slice(0, 2).toUpperCase();
   const themes: { id: ThemeMode; label: string; icon: React.ReactNode }[] = [
     { id: 'light', label: 'Light', icon: <Sun /> }, { id: 'dark', label: 'Dark', icon: <Moon /> }, { id: 'system', label: 'Match system', icon: <Monitor /> },
   ];
@@ -68,17 +71,21 @@ export function Topbar() {
           <Button variant="ghost" size="icon" aria-label="Settings" className="hidden sm:inline-flex" onClick={() => nav('/settings')}><Settings /></Button>
 
           <Dropdown label="Profile" trigger={(p) => (
-            <button {...p} className="ml-1 grid size-9 place-items-center rounded-full bg-gradient-to-br from-primary to-primary-deep text-xs font-semibold text-white">{initials}</button>
+            <button {...p} className="ml-1 grid size-9 place-items-center overflow-hidden rounded-full bg-gradient-to-br from-primary to-primary-deep text-xs font-semibold text-white">
+              {user?.pictureUrl ? <img src={user.pictureUrl} alt="" className="size-full object-cover" referrerPolicy="no-referrer" /> : initials}
+            </button>
           )}>
             {(close) => (
               <div className="w-56">
                 <div className="px-3 py-2.5">
-                  <p className="text-sm font-semibold">{settings.displayName || 'Personal space'}</p>
-                  <p className="text-xs text-muted">Local profile on this device</p>
+                  <p className="truncate text-sm font-semibold">{user?.displayName || 'Your account'}</p>
+                  <p className="truncate text-xs text-muted">{user?.email}</p>
                 </div>
                 <div className="my-1 h-px bg-line" />
                 <button className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-surface-2 [&_svg]:size-4 [&_svg]:text-muted" onClick={() => { close(); nav('/settings'); }}><Settings />Profile & settings</button>
                 <button className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-surface-2 [&_svg]:size-4 [&_svg]:text-muted" onClick={async () => { close(); await exportToFile(); toast('Backup downloaded'); }}><Download />Export my data</button>
+                <div className="my-1 h-px bg-line" />
+                <button className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-danger hover:bg-danger/10 [&_svg]:size-4" onClick={async () => { close(); await logout(); }}><LogOut />Log out</button>
               </div>
             )}
           </Dropdown>

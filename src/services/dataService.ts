@@ -1,4 +1,4 @@
-import { SCHEMA_VERSION, SEEDED_KEY, STORAGE_PREFIX } from '@/constants';
+import { SCHEMA_VERSION } from '@/constants';
 import type { ExportBundle, OrbitaData, UserSettings } from '@/types';
 import { nowIso } from '@/utils/id';
 import { repos } from './repositories';
@@ -27,21 +27,12 @@ export const dataService = {
     return Object.fromEntries(entries) as unknown as OrbitaData;
   },
 
-  /** Seeds demo data exactly once, on the very first launch. */
-  async ensureSeeded(weekStartsOn: 0 | 1) {
-    if (localStorage.getItem(SEEDED_KEY)) return;
-    await writeAll(buildDemoData(weekStartsOn));
-    localStorage.setItem(SEEDED_KEY, nowIso());
-  },
-
   async resetToDemo(weekStartsOn: 0 | 1) {
     await writeAll(buildDemoData(weekStartsOn));
-    localStorage.setItem(SEEDED_KEY, nowIso());
   },
 
   async clearAll() {
     await writeAll(emptyData());
-    localStorage.setItem(SEEDED_KEY, nowIso());
   },
 
   async exportBundle(): Promise<ExportBundle> {
@@ -62,20 +53,8 @@ export const dataService = {
       (data as unknown as Record<string, unknown[]>)[k] = (v as unknown[] | undefined) ?? [];
     }
     await writeAll(data);
-    localStorage.setItem(SEEDED_KEY, nowIso());
     const settings = { ...settingsService.get(), ...(b.settings ?? {}) } as UserSettings;
     settingsService.save(settings);
     return settings;
   },
-
-  /** Approximate storage use in bytes (UTF-16). */
-  usage(): number {
-    let total = 0;
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key?.startsWith('orbita')) total += (key.length + (localStorage.getItem(key)?.length ?? 0)) * 2;
-    }
-    return total;
-  },
-  prefix: STORAGE_PREFIX,
 };

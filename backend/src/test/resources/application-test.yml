@@ -1,13 +1,20 @@
 # Used by @SpringBootTest / Testcontainers-backed IT tests. Datasource URL is
 # injected at runtime via @DynamicPropertySource against the Testcontainers
 # Postgres instance — nothing hardcoded here needs to match a real database.
-app:
+spring:
   security:
-    internal-api-key: test-internal-key
-  demo-user:
-    email: demo@orbita.local
-    password: test-password
-    display-name: Test Demo
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: test-client-id
+            client-secret: test-client-secret
+
+server:
+  servlet:
+    session:
+      cookie:
+        secure: false
 
 logging:
   level:

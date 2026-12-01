@@ -149,6 +149,7 @@ Everything is saved locally:
 | Font | Inter (self-hosted via `@fontsource-variable/inter`, so it works offline) |
 | Persistence | REST API (business data) via a repository/service layer; `localStorage` only for UI preferences (theme, etc.) |
 | Backend | Java 21, Spring Boot 3.3, Spring Data JPA, Spring Security, Flyway — see `backend/` and [DEPLOY.md](./DEPLOY.md) |
+| Authentication | Google Sign-In (OIDC) via Spring Security's OAuth2 client; server-side session cookie, cookie-based CSRF |
 | Database | PostgreSQL 16, its own Docker volume, never shared with other apps on the same host |
 | PWA | Web App Manifest + hand-written service worker |
 
@@ -257,18 +258,19 @@ reflections, activities, inbox) is persisted through the REST API into **Postgre
 | Key | Contents |
 |---|---|
 | `orbita:settings` | Display name, theme, date/time format, notification toggles, defaults |
-| `orbita:seeded` | Marker meaning "demo data was already created for this install" |
+| `orbita:importHandled:<userId>` | Marker meaning "the one-time local-data import was already offered/handled for this account on this browser" |
 
 You can see these in Chrome under **DevTools (F12) → Application → Local Storage**.
 Business data is visible instead via the API, e.g. `GET /api/tasks`.
 
 Things to know:
-- There is currently **one seeded account** (phase 1 — see "Backend" below); real
-  per-user login is the next phase. Everyone using a given deployment shares that
-  one account's data, same as before multi-user support exists.
+- **Every sign-in is a real, individual account**, identified by your Google
+  account (see "Backend" below) — nobody shares another person's data.
+- A brand-new account always starts **empty** — demo data is never attached
+  automatically; use **Settings → Your data → Reset to demo data** if you want it.
 - **Settings → Export backup / Import backup** still work exactly as before — they
-  now read/write through the API instead of localStorage, so a backup moves data
-  between *deployments*, not just between browser profiles.
+  read/write through the API instead of localStorage, so a backup moves data
+  between *accounts* (or devices), not just between browser profiles.
 
 ---
 
@@ -278,9 +280,8 @@ Go to **Settings → Your data**:
 - **Reset to demo data:** replaces everything with fresh sample data (dated relative to today).
 - **Clear all data:** deletes everything for a completely clean start.
 
-Both ask for confirmation.
-
-To wipe everything manually instead, use Chrome DevTools → Application → Local Storage → right-click the site → **Clear**, then reload. Demo data is then recreated on the next load.
+Both ask for confirmation. There's no automatic reset — a cleared or new account
+simply stays empty until you choose one of these.
 
 ---
 
@@ -311,16 +312,19 @@ orbita/
    │  ├─ ui/                   Reusable primitives (Button, Card, Field, Overlay, Dropdown, Tabs, Progress, MonthCalendar, Misc)
    │  └─ shared/               Domain components (TaskItem, GoalCard, HabitRow, ActivityItem, QuickAdd, RescheduleMenu, WeekBars, pickers, Logo)
    ├─ features/                One folder per module: pages plus their forms
+   │  ├─ auth/                 LoginPage, GoogleIcon
+   │  ├─ onboarding/           LocalDataImportBanner (one-time legacy-data import prompt)
    │  ├─ dashboard/  myday/  planning/  tasks/  goals/  habits/
    │  ├─ journal/  activities/  analytics/  inbox/  settings/  search/
    ├─ services/                Persistence and domain logic (no React)
-   │  ├─ storage.ts            Repository interface + LocalRepository (localStorage)
+   │  ├─ storage.ts            Repository interface + LocalRepository (localStorage) + RestRepository (API, active) + CSRF-aware fetch
    │  ├─ repositories.ts       The ONE place that chooses the storage implementation
+   │  ├─ legacyLocalData.ts    Reads pre-backend localStorage data for the import banner
    │  ├─ taskService.ts  planningService.ts  goalService.ts  habitService.ts
    │  ├─ journalService.ts (journal + reflections)  activityService.ts  inboxService.ts
    │  ├─ settingsService.ts  dataService.ts (load / export / import / reset)
-   │  └─ seed.ts               Demo data generator
-   ├─ store/                   DataProvider (app state + actions), SettingsProvider (settings + theme)
+   │  └─ seed.ts               Demo data generator (explicit "Reset to demo data" only)
+   ├─ store/                   AuthProvider (session), DataProvider (app state + actions), SettingsProvider (settings + theme)
    ├─ hooks/                   useToday, useFormat, useNotifications, useThemeColors, useInstallPrompt
    ├─ types/                   All data models (Task, PlanItem, Goal, Habit, JournalEntry, …)
    ├─ utils/                   Dates, metrics (progress, streaks, consistency), ids, image compression
@@ -332,10 +336,11 @@ backend/                       Spring Boot REST API — see "Backend" below and 
 ├─ Dockerfile
 └─ src/main/java/uz/orbita/backend/
    ├─ common/                  BaseEntity, AbstractCrudService (generic CRUD + patch-merge), exception handling
-   ├─ security/                Internal API key filter, UserDetailsService, demo-user seeding
-   ├─ config/                  SecurityConfig, typed @ConfigurationProperties
+   ├─ security/                OrbitaUserDetails (OidcUser wrapper), GoogleOidcUserService (find-or-create by Google sub)
+   ├─ config/                  SecurityConfig (OAuth2 login, session, CSRF)
    └─ domain/                  One package per module: task, planitem, goal, milestone, habit,
-                                habitlog, journal, reflection, activity, inbox, user, data (bulk replace-all)
+                                habitlog, journal, reflection, activity, inbox, user, auth (/api/auth/me,
+                                logout), data (bulk replace-all)
 ```
 
 ---
@@ -387,8 +392,9 @@ in `backend/`. Full setup, environment variables, and deployment are in [DEPLOY.
 this section covers how it's put together.
 
 - **Schema:** one Flyway migration per module (`backend/src/main/resources/db/migration`,
-  `V1`–`V7`), with a `users` table and a `user_id` column on every other table — the
-  schema is already multi-user-ready even though only one account exists today.
+  `V1`–`V7`), with a `users` table (keyed by Google's verified `sub`, never email —
+  see Authentication below) and a `user_id` column on every other table, enforcing
+  real multi-user isolation at the database level.
   `goal.parent_goal_id`, `task.goal_id`, `plan_item.task_id`, `goal_milestone.goal_id`,
   and `habit_log.habit_id` are `DEFERRABLE INITIALLY DEFERRED` foreign keys, which is
   what lets `POST /api/data/replace-all` (backing demo-reset/clear-all/import) safely
@@ -404,30 +410,33 @@ this section covers how it's put together.
   `POST /api/{resource}/batch`, `PUT /api/{resource}` (replace-all for that resource),
   for `tasks, plan-items, goals, milestones, habits, habit-logs, journal, reflections,
   activities, inbox`, plus `POST /api/data/replace-all` for the bulk case above.
-- **Authentication (phase 1 of 2):** real per-user login/JWT is the next phase. Until
-  then, two independent gates protect the API — see "Why there's both an internal key
-  AND Basic Auth" in [DEPLOY.md](./DEPLOY.md) for the full reasoning:
-  1. Nginx requires real HTTP Basic Auth on `/api/` (a browser-prompted password).
-  2. The backend itself requires a separate, internal-only shared key
-     (`X-Internal-Api-Key`, never sent to the browser) that Nginx attaches when
-     proxying — enforced by Spring Security, mapped to one seeded demo user.
-  `Spring Security`'s `UserDetailsService`/`PasswordEncoder` (BCrypt) are already wired
-  for real login; only the login endpoint and frontend auth UI are left for next phase.
-- **Testing:** `cd backend && mvn verify` runs unit tests (service logic, Mockito),
-  `@WebMvcTest` controller tests (incl. that `/api/**` really rejects unauthenticated
-  requests), and Testcontainers-backed integration tests against real PostgreSQL
-  (schema/cascade/unique-constraint behavior, and the `replace-all` atomicity above).
-  `mvn package` (what the Docker build runs) only runs the fast tests — the
-  Testcontainers ones are named `*IT` and need a Docker daemon, so they're reserved
-  for `mvn verify` / CI.
+- **Authentication:** Google Sign-In (OpenID Connect) via Spring Security's OAuth2
+  client — see "How authentication actually works here" in [DEPLOY.md](./DEPLOY.md)
+  for the full picture, and section 1 there for exact Google Cloud Console setup
+  steps. In short: `GoogleOidcUserService` resolves accounts by Google's verified
+  `sub` claim (never email), creating a new empty account on first sign-in and
+  matching the same account on every return. Sessions are a server-side, `HttpOnly`,
+  `SameSite=Lax` cookie (`Secure` in production) — there is no token or password in
+  `localStorage` anywhere. CSRF is a cookie-based token the frontend echoes back as
+  a header on mutating requests (`src/services/storage.ts`). Every domain endpoint
+  resolves the current user from the session, never from anything the client sends,
+  so one account can never read, write, or delete another's data.
+- **Testing:** `cd backend && mvn verify` runs unit tests (service logic, and
+  `GoogleOidcUserService`'s find-or-create/returning-user logic), `@WebMvcTest`
+  controller tests (unauthenticated/expired-session requests rejected, CSRF enforced
+  on logout, an authenticated request resolves to the right user — using Spring
+  Security Test's `oidcLogin()` support), and Testcontainers-backed integration tests
+  against real PostgreSQL (schema/cascade/unique-constraint behavior, cross-user
+  isolation, and the `replace-all` atomicity above). `mvn package` (what the Docker
+  build runs) only runs the fast tests — the Testcontainers ones are named `*IT` and
+  need a Docker daemon, so they're reserved for `mvn verify` / CI.
 
 ---
 
 ## Known limitations
 
-- **Single account.** One demo user is seeded; there's no registration or login UI
-  yet (see "Backend" above) — real per-user auth is the next phase, and the schema
-  is already multi-user-ready for it.
+- **Google accounts only.** Sign-in is Google OIDC; there's no username/password
+  system and no other identity providers yet (see "Backend" above).
 - **Prompts are in-app, not push.** The morning, evening and habit prompts appear when you open ORBITA; they don't pop up while it's closed.
 - **Drag-and-drop on Weekly Planning works with a mouse only.** On touch screens, use the *Assign…* dropdown or the calendar button (same result).
 - **English only.** The language setting is in place, but no other languages yet.

@@ -3,8 +3,10 @@ import type { Entity } from '@/types';
 
 /**
  * Repository contract used by every domain service.
- * The MVP implementation is LocalRepository (localStorage). A future RestRepository
- * can implement the same interface against the Spring Boot API without touching pages.
+ * RestRepository (Spring Boot API) is the active implementation; LocalRepository
+ * (localStorage) remains only as the source read by the one-time legacy-data
+ * import (see legacyLocalData.ts) — domain services and pages never know which
+ * one is active.
  */
 export interface Repository<T extends Entity> {
   list(): Promise<T[]>;
@@ -89,18 +91,40 @@ interface ApiErrorBody {
   message?: string;
 }
 
+/** Fired when any API call comes back 401 — AuthProvider listens for this to
+ * detect an expired session even mid-use, not just at app load. */
+export const UNAUTHORIZED_EVENT = 'orbita:unauthorized';
+
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+function readCookie(name: string): string | null {
+  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
 export async function request<R>(path: string, init?: RequestInit): Promise<R> {
+  const method = (init?.method ?? 'GET').toUpperCase();
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(init?.headers as Record<string, string>) };
+  // Cookie-based CSRF (see backend SecurityConfig): the browser can't be
+  // tricked into sending this header itself, only same-origin JS that can
+  // read the (non-HttpOnly, by design) XSRF-TOKEN cookie can.
+  if (MUTATING_METHODS.has(method)) {
+    const token = readCookie('XSRF-TOKEN');
+    if (token) headers['X-XSRF-TOKEN'] = token;
+  }
+
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, {
-      ...init,
-      headers: { 'Content-Type': 'application/json', ...init?.headers },
-    });
+    res = await fetch(`/api${path}`, { ...init, method, headers, credentials: 'same-origin' });
   } catch {
     throw new StorageError('Could not reach the server. Check your connection and try again.');
   }
-  if (res.status === 401 || res.status === 403) {
-    throw new StorageError('Your session needs to be re-authenticated.');
+  if (res.status === 401) {
+    window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT));
+    throw new StorageError('Your session has expired. Please sign in again.');
+  }
+  if (res.status === 403) {
+    throw new StorageError('You do not have access to do that.');
   }
   if (res.status === 404) {
     throw new NotFoundStorageError('Not found.');

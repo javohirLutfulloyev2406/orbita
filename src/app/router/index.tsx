@@ -1,5 +1,6 @@
 import { createBrowserRouter, Navigate, Link } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { LoginPage } from '@/features/auth/LoginPage';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
 import { MyDayPage } from '@/features/myday/MyDayPage';
 import { PlanningLayout } from '@/features/planning/PlanningLayout';
@@ -26,6 +27,7 @@ function NotFound() {
 }
 
 export const router = createBrowserRouter([
+  { path: '/login', element: <LoginPage /> },
   {
     element: <AppLayout />,
     children: [

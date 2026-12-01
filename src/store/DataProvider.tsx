@@ -10,7 +10,6 @@ import { repos } from '@/services/repositories';
 import type { CollectionKey } from '@/services/storage';
 import { taskService, type TaskInput } from '@/services/taskService';
 import type { InboxTarget, ISODate, OrbitaData, TaskStatus } from '@/types';
-import { useSettings } from './SettingsProvider';
 
 export const ERROR_EVENT = 'orbita:error';
 
@@ -78,7 +77,6 @@ interface DataCtx { data: OrbitaData; ready: boolean; actions: DataActions }
 const Ctx = createContext<DataCtx | null>(null);
 
 export function DataProvider({ children }: { children: ReactNode }) {
-  const { settings } = useSettings();
   const [data, setData] = useState<OrbitaData>(emptyData);
   const [ready, setReady] = useState(false);
 
@@ -89,8 +87,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    // No automatic demo-data seeding here: a brand-new account starts empty.
+    // "Reset to demo data" in Settings remains available as an explicit,
+    // user-triggered action (see dataService.resetToDemo).
     (async () => {
-      await dataService.ensureSeeded(settings.weekStartsOn);
       await reloadAll();
       setReady(true);
     })();

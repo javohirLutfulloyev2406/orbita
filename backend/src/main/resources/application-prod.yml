@@ -11,6 +11,18 @@ spring:
   jpa:
     show-sql: false
 
+server:
+  servlet:
+    session:
+      cookie:
+        # Defaults to true (requires HTTPS). Only set ORBITA_COOKIE_SECURE=false
+        # for a deployment that is genuinely HTTP-only so far (e.g. no domain/TLS
+        # yet) — flip it back to true the moment HTTPS is in front of this. A
+        # Secure cookie served over plain HTTP is silently dropped by the
+        # browser, which breaks login entirely; this is the one case where
+        # "less secure" is the setting that actually works.
+        secure: ${ORBITA_COOKIE_SECURE:true}
+
 logging:
   level:
     root: WARN

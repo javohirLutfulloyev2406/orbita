@@ -18,8 +18,14 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * Spring ApplicationContexts pointed at a dead port. This is Testcontainers'
  * documented "singleton container" pattern instead: start it once, for the
  * whole JVM fork, and let the Ryuk reaper clean it up at the end.
+ *
+ * webEnvironment is MOCK, not NONE: Spring Boot's OAuth2 client
+ * auto-configuration (which SecurityConfig's oauth2Login() needs a
+ * ClientRegistrationRepository bean from) is conditional on a servlet web
+ * application being present — NONE disables that conditional entirely and
+ * the context fails to start. MOCK satisfies it without binding a real port.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
 @ActiveProfiles("test")
 public abstract class AbstractIT {
 

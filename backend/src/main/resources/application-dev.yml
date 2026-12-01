@@ -3,16 +3,27 @@
 spring:
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/orbita}
-    username: ${SPRING_DATASOURCE_USERNAME:orbita}
-    password: ${SPRING_DATASOURCE_PASSWORD:orbita}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:root}
   jpa:
     show-sql: true
-
-app:
   security:
-    internal-api-key: ${ORBITA_INTERNAL_API_KEY:dev-only-internal-key}
-  demo-user:
-    password: ${ORBITA_DEMO_PASSWORD:demo-password}
+    oauth2:
+      client:
+        registration:
+          google:
+            # Placeholders so the app starts without real Google credentials —
+            # actual sign-in won't work until you set real ones (see DEPLOY.md).
+            # Never hardcode a real client-id/secret here — set GOOGLE_CLIENT_ID /
+            # GOOGLE_CLIENT_SECRET as real environment variables instead.
+            client-id: ${GOOGLE_CLIENT_ID:dev-placeholder-client-id}
+            client-secret: ${GOOGLE_CLIENT_SECRET:dev-placeholder-client-secret}
+
+server:
+  servlet:
+    session:
+      cookie:
+        secure: false # plain http on localhost
 
 logging:
   level:

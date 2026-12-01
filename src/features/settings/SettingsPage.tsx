@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Download, HardDrive, MonitorDown, RefreshCcw, Trash2, Upload } from 'lucide-react';
+import { Download, HardDrive, LogOut, MonitorDown, RefreshCcw, Trash2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Segmented, Select, Switch } from '@/components/ui/Field';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -7,6 +7,7 @@ import { CategorySelect } from '@/components/shared/pickers';
 import { TIME_BLOCKS } from '@/constants';
 import { useSettings } from '@/store/SettingsProvider';
 import { useData } from '@/store/DataProvider';
+import { useAuth } from '@/store/AuthProvider';
 import { useUI } from '@/app/providers/UIProvider';
 import { useInstallPrompt } from '@/hooks/useInstallPrompt';
 import { dataService } from '@/services/dataService';
@@ -29,6 +30,7 @@ function Section({ title, description, children }: { title: string; description?
 export function SettingsPage() {
   const { settings, update, replace } = useSettings();
   const { data, actions } = useData();
+  const { user, logout } = useAuth();
   const { confirm, toast } = useUI();
   const { available, installed, install } = useInstallPrompt();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -53,12 +55,22 @@ export function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader title="Settings" subtitle="Everything here is saved in this browser." />
+      <PageHeader title="Settings" subtitle="Your data is synced to your account; preferences below stay on this browser." />
       <div className="space-y-5">
-        <Section title="Profile" description="Used in greetings. There is no account — this is a local, personal space.">
-          <Field label="Display name" htmlFor="s-name">
+        <Section title="Account" description="ORBITA links your data to this account — it's never shared.">
+          <div className="flex items-center gap-3">
+            <div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-full bg-gradient-to-br from-primary to-primary-deep text-sm font-semibold text-white">
+              {user?.pictureUrl ? <img src={user.pictureUrl} alt="" className="size-full object-cover" referrerPolicy="no-referrer" /> : (user?.displayName || user?.email || '?')[0]}
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold">{user?.displayName || 'Your account'}</p>
+              <p className="truncate text-xs text-muted">{user?.email}</p>
+            </div>
+          </div>
+          <Field label="Display name" htmlFor="s-name" hint="Shown in greetings around ORBITA — separate from your Google account name.">
             <Input id="s-name" value={name} placeholder="Your name" onChange={(e) => setName(e.target.value)} onBlur={() => update({ displayName: name.trim() })} />
           </Field>
+          <Button variant="secondary" onClick={() => logout()}><LogOut />Log out</Button>
         </Section>
 
         <Section title="Appearance">

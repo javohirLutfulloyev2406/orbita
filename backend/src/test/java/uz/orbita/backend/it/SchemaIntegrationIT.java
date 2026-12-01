@@ -44,8 +44,17 @@ class SchemaIntegrationIT extends AbstractIT {
         User u = new User();
         u.setId(UUID.randomUUID());
         u.setCreatedAt(Instant.now());
+        u.setGoogleSub("sub-" + UUID.randomUUID());
         u.setEmail(email);
-        u.setPasswordHash("irrelevant-for-this-test");
+        return userRepository.save(u);
+    }
+
+    private User newPasswordUser(String email) {
+        User u = new User();
+        u.setId(UUID.randomUUID());
+        u.setCreatedAt(Instant.now());
+        u.setEmail(email);
+        u.setPasswordHash("$2a$10$irrelevantIrrelevantIrrelevantIrrelevan");
         return userRepository.save(u);
     }
 
@@ -63,6 +72,111 @@ class SchemaIntegrationIT extends AbstractIT {
         t.setTimeBlock(TimeBlock.ANYTIME);
         t.setGoalId(goalId);
         return taskRepository.save(t);
+    }
+
+    @Test
+    void googleSubMustBeUniqueAcrossUsers() {
+        User first = newUser("dup-sub-a@example.com");
+        User second = new User();
+        second.setId(UUID.randomUUID());
+        second.setCreatedAt(Instant.now());
+        second.setGoogleSub(first.getGoogleSub());
+        second.setEmail("dup-sub-b@example.com");
+
+        assertThatThrownBy(() -> userRepository.saveAndFlush(second))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void deletingAUserCascadesAllOwnedData() {
+        User user = newUser("cascade-user@example.com");
+        Task task = newTask(user, null);
+
+        PlanItem item = new PlanItem();
+        item.setId(UUID.randomUUID());
+        item.setCreatedAt(Instant.now());
+        item.setUserId(user.getId());
+        item.setTaskId(task.getId());
+        item.setDate(LocalDate.now());
+        item.setOrder(1L);
+        item.setState(PlanItemState.ACTIVE);
+        planItemRepository.save(item);
+
+        Habit habit = new Habit();
+        habit.setId(UUID.randomUUID());
+        habit.setCreatedAt(Instant.now());
+        habit.setUserId(user.getId());
+        habit.setTitle("Read");
+        habit.setDescription("");
+        habit.setCategory(CategoryId.personal);
+        habit.setFrequency(HabitFrequency.DAILY);
+        habit.setTargetPerWeek(7);
+        habit.setIcon("📖");
+        habitRepository.save(habit);
+
+        HabitLog log = new HabitLog();
+        log.setId(UUID.randomUUID());
+        log.setCreatedAt(Instant.now());
+        log.setUserId(user.getId());
+        log.setHabitId(habit.getId());
+        log.setDate(LocalDate.now());
+        habitLogRepository.save(log);
+
+        UUID userId = user.getId();
+        userRepository.delete(user);
+        userRepository.flush();
+
+        assertThat(taskRepository.findAllByUserId(userId)).isEmpty();
+        assertThat(planItemRepository.findAllByUserId(userId)).isEmpty();
+        assertThat(habitRepository.findAllByUserId(userId)).isEmpty();
+        assertThat(habitLogRepository.findAllByUserId(userId)).isEmpty();
+        assertThat(userRepository.findById(userId)).isEmpty();
+    }
+
+    @Test
+    void aPasswordOnlyAccountCanBeCreatedWithNoGoogleSub() {
+        User user = newPasswordUser("password-only@example.com");
+
+        User reloaded = userRepository.findById(user.getId()).orElseThrow();
+        assertThat(reloaded.getGoogleSub()).isNull();
+        assertThat(reloaded.getPasswordHash()).isNotNull();
+    }
+
+    @Test
+    void emailMustBeUniqueAcrossUsersRegardlessOfSignInMethod() {
+        newPasswordUser("dup-email@example.com");
+        User second = new User();
+        second.setId(UUID.randomUUID());
+        second.setCreatedAt(Instant.now());
+        second.setGoogleSub("sub-" + UUID.randomUUID());
+        second.setEmail("dup-email@example.com"); // same email, different sign-in method
+
+        assertThatThrownBy(() -> userRepository.saveAndFlush(second))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void aUserRowNeedsAtLeastOneCredential() {
+        User orphan = new User();
+        orphan.setId(UUID.randomUUID());
+        orphan.setCreatedAt(Instant.now());
+        orphan.setEmail("no-credential@example.com");
+        // Neither googleSub nor passwordHash set.
+
+        assertThatThrownBy(() -> userRepository.saveAndFlush(orphan))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void passwordAccountsGetTheSameCrossUserIsolationAsGoogleAccounts() {
+        User userA = newPasswordUser("pw-a@example.com");
+        User userB = newPasswordUser("pw-b@example.com");
+        newTask(userA, null);
+        newTask(userB, null);
+
+        assertThat(taskRepository.findAllByUserId(userA.getId())).hasSize(1);
+        assertThat(taskRepository.findByIdAndUserId(
+                taskRepository.findAllByUserId(userA.getId()).get(0).getId(), userB.getId())).isEmpty();
     }
 
     @Test

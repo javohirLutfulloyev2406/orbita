@@ -82,5 +82,4 @@ export const DEFAULT_SETTINGS: UserSettings = {
 
 export const STORAGE_PREFIX = 'orbita:v1:';
 export const SETTINGS_KEY = 'orbita:settings';
-export const SEEDED_KEY = 'orbita:seeded';
 export const SCHEMA_VERSION = 1;

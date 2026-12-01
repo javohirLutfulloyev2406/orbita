@@ -8,10 +8,6 @@ services:
     restart: unless-stopped
     ports:
       - "8081:80"
-    environment:
-      ORBITA_INTERNAL_API_KEY: ${ORBITA_INTERNAL_API_KEY:?Set ORBITA_INTERNAL_API_KEY in .env}
-      ORBITA_BASIC_AUTH_USER: ${ORBITA_BASIC_AUTH_USER:?Set ORBITA_BASIC_AUTH_USER in .env}
-      ORBITA_BASIC_AUTH_HASH: ${ORBITA_BASIC_AUTH_HASH:?Set ORBITA_BASIC_AUTH_HASH in .env}
     depends_on:
       orbita-backend:
         condition: service_healthy
@@ -33,10 +29,13 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://orbita-postgres:5432/${POSTGRES_DB:-orbita}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      ORBITA_INTERNAL_API_KEY: ${ORBITA_INTERNAL_API_KEY:?Set ORBITA_INTERNAL_API_KEY in .env}
-      ORBITA_DEMO_EMAIL: ${ORBITA_DEMO_EMAIL:-demo@orbita.local}
-      ORBITA_DEMO_PASSWORD: ${ORBITA_DEMO_PASSWORD:?Set ORBITA_DEMO_PASSWORD in .env}
-      ORBITA_DEMO_DISPLAY_NAME: ${ORBITA_DEMO_DISPLAY_NAME:-Demo}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Set GOOGLE_CLIENT_ID in .env — see DEPLOY.md}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?Set GOOGLE_CLIENT_SECRET in .env — see DEPLOY.md}
+      # Set to "true" (or unset) the moment this deployment sits behind HTTPS —
+      # see DEPLOY.md "HTTPS and the session cookie". false only while this is
+      # genuinely HTTP-only (no domain/TLS yet); a Secure cookie served over
+      # plain HTTP is silently dropped by the browser, which breaks login.
+      ORBITA_COOKIE_SECURE: ${ORBITA_COOKIE_SECURE:-true}
     depends_on:
       orbita-postgres:
         condition: service_healthy
