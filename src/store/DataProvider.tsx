@@ -14,9 +14,13 @@ import type { InboxTarget, ISODate, OrbitaData, TaskStatus } from '@/types';
 export const ERROR_EVENT = 'orbita:error';
 
 function buildActions(refresh: (...keys: CollectionKey[]) => Promise<void>) {
-  /** Every mutation goes through a service, then re-reads only the collections it touched. */
+  /** Every mutation goes through a service, then re-reads only the collections it touched.
+   * Re-throws on failure (after showing the global error toast and resyncing
+   * local state with whatever actually landed server-side) — callers that do
+   * `await actions.X(); toast('saved')` must NOT reach that success toast, or
+   * close a form, or clear an input, when the save genuinely failed. */
   const run = <A extends unknown[], R>(keys: CollectionKey[], fn: (...args: A) => Promise<R>) =>
-    async (...args: A): Promise<R | undefined> => {
+    async (...args: A): Promise<R> => {
       try {
         const result = await fn(...args);
         await refresh(...keys);
@@ -24,7 +28,7 @@ function buildActions(refresh: (...keys: CollectionKey[]) => Promise<void>) {
       } catch (e) {
         window.dispatchEvent(new CustomEvent(ERROR_EVENT, { detail: e instanceof Error ? e.message : 'Something went wrong.' }));
         await refresh(...keys);
-        return undefined;
+        throw e;
       }
     };
   const TP: CollectionKey[] = ['tasks', 'planItems'];

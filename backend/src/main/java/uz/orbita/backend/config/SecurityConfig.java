@@ -96,7 +96,11 @@ public class SecurityConfig {
                 .logout(logout -> logout
                         .logoutUrl("/api/auth/logout")
                         .invalidateHttpSession(true)
-                        .deleteCookies("JSESSIONID")
+                        // Also clear XSRF-TOKEN, not just the session cookie — leaving a stale
+                        // CSRF cookie behind after logout is harmless on its own (the next
+                        // login always overwrites it with a fresh value), but clearing both
+                        // together keeps "logged out" an unambiguous, fully-clean client state.
+                        .deleteCookies("JSESSIONID", "XSRF-TOKEN")
                         .logoutSuccessHandler((request, response, authentication) -> response.setStatus(HttpStatus.NO_CONTENT.value())))
                 .exceptionHandling(ex -> ex.defaultAuthenticationEntryPointFor(apiEntryPoint, apiMatcher));
 
