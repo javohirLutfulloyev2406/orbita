@@ -19,12 +19,16 @@ public class AuthController {
 
     @GetMapping("/me")
     public CurrentUserResponse me(@AuthenticationPrincipal OrbitaUserDetails principal, CsrfToken csrfToken) {
-        // Resolving CsrfToken as a parameter forces Spring Security's deferred
-        // token to actually be generated and saved (i.e. the XSRF-TOKEN cookie
-        // written) — without this, a pure-GET bootstrap call like this one
-        // would never cause the cookie to be set, leaving the frontend with
-        // nothing to echo back on its first POST/PATCH/DELETE. This endpoint
-        // runs on every app load, so it's the natural place for that nudge.
+        // Spring Security's CsrfToken is a LAZY wrapper (since the 5.8+ deferred
+        // token change) — merely declaring the parameter does nothing; the
+        // supplier (and therefore CookieCsrfTokenRepository.saveToken, i.e. the
+        // XSRF-TOKEN Set-Cookie) only actually runs once something calls
+        // .getToken() on it. Without this line, a Google-OIDC session (which,
+        // unlike EmailAuthController, has no other code path that seeds the
+        // cookie) would never get one, and every subsequent POST/PATCH/DELETE
+        // would 403 forever — this endpoint runs on every app load, so it's the
+        // one place that must force it.
+        csrfToken.getToken();
         return CurrentUserResponse.from(principal.getUser());
     }
 }
