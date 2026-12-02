@@ -20,3 +20,6 @@ backend/mvnw.cmd
 # Local tooling artifacts
 .claude/
 
+# Per-machine Docker Compose port overrides (host port collisions vary per machine)
+docker-compose.override.yml
+
