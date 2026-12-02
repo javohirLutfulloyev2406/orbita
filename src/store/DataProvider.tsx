@@ -28,6 +28,12 @@ function buildActions(refresh: (...keys: CollectionKey[]) => Promise<void>) {
       } catch (e) {
         window.dispatchEvent(new CustomEvent(ERROR_EVENT, { detail: e instanceof Error ? e.message : 'Something went wrong.' }));
         await refresh(...keys);
+        // Every caller already got its one chance to react via the toast above;
+        // re-throwing still lets a caller with its own try/catch see the failure,
+        // but when nothing catches it (most callers don't), this tag lets
+        // UIProvider's unhandledrejection listener silence the resulting console
+        // warning instead of it reading as an unreported bug.
+        if (e instanceof Error) (e as Error & { orbitaHandled?: boolean }).orbitaHandled = true;
         throw e;
       }
     };

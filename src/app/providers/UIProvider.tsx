@@ -36,7 +36,20 @@ export function UIProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onErr = (e: Event) => toast((e as CustomEvent<string>).detail, 'error');
     window.addEventListener(ERROR_EVENT, onErr);
-    return () => window.removeEventListener(ERROR_EVENT, onErr);
+    // DataProvider's run() re-throws so a caller with its own try/catch still
+    // sees the failure, but most callers (plain `await actions.X(); toast(...)`)
+    // have none — that rejection would otherwise surface as an "Uncaught (in
+    // promise)" console warning even though the user was already told via the
+    // toast above. Only suppress rejections run() itself tagged; anything else
+    // stays visible, since it's a real, unreported bug.
+    const onUnhandledRejection = (e: PromiseRejectionEvent) => {
+      if (e.reason instanceof Error && (e.reason as Error & { orbitaHandled?: boolean }).orbitaHandled) e.preventDefault();
+    };
+    window.addEventListener('unhandledrejection', onUnhandledRejection);
+    return () => {
+      window.removeEventListener(ERROR_EVENT, onErr);
+      window.removeEventListener('unhandledrejection', onUnhandledRejection);
+    };
   }, [toast]);
 
   const value = useMemo(() => ({ toast, confirm }), [toast, confirm]);

@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { Star } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Segmented, Select, Textarea } from '@/components/ui/Field';
@@ -40,6 +40,17 @@ export function TaskForm({ task, date, weekStart, focus, prefill, onSaved, onClo
   const [status, setStatus] = useState<TaskStatus>(task?.status ?? 'PENDING');
   const [keepWeek, setKeepWeek] = useState<boolean>(!!(task?.weekStart ?? weekStart));
   const [error, setError] = useState('');
+  // Set once the Task row itself is created. If scheduling then fails, the
+  // form stays open and the user can retry — without this, retrying would
+  // call createTask again and leave a duplicate Task behind, since the first
+  // one already landed server-side. Scheduling itself re-checks for an
+  // existing plan item before creating one, so it's already retry-safe.
+  const [createdTaskId, setCreatedTaskId] = useState<string | null>(null);
+  // Synchronous guard against a double-click/double-Enter firing submit twice
+  // before the first call's await resolves — a ref because React state
+  // updates aren't visible to a second call still in the same event-loop turn.
+  const submittingRef = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const ws = task?.weekStart ?? weekStart ?? startOfWeek(today(), settings.weekStartsOn);
   const goals = useMemo(() => data.goals.filter((g) => g.status !== 'CANCELLED' && g.status !== 'COMPLETED'), [data.goals]);
@@ -51,31 +62,52 @@ export function TaskForm({ task, date, weekStart, focus, prefill, onSaved, onClo
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim()) { setError(t('pages.tasks.form.titleRequired')); return; }
-    const input = {
-      title, description, category, priority, timeBlock, estimatedDuration: duration,
-      goalId: goalId || null, dueDate: task?.dueDate ?? null,
-      weekStart: !planDate && keepWeek ? ws : planDate ? task?.weekStart ?? weekStart ?? null : null,
-    };
-    const opts = { startTime: startTime || null, isMainFocus: isFocus };
-    if (!task) {
-      await actions.createTask(input, planDate ? { date: planDate, ...opts } : undefined);
-      toast(planDate ? t('pages.tasks.form.taskAddedTo', { date: fmt.short(planDate) }) : t('pages.tasks.form.taskAdded'));
-    } else {
-      await actions.updateTask(task.id, input);
-      if (status !== task.status) await actions.setTaskStatus(task.id, status);
-      if (planDate) await actions.schedule(task.id, planDate, opts);
-      else if (plan) await actions.unschedule(task.id);
-      toast(t('pages.tasks.form.taskSaved'));
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      const input = {
+        title, description, category, priority, timeBlock, estimatedDuration: duration,
+        goalId: goalId || null, dueDate: task?.dueDate ?? null,
+        weekStart: !planDate && keepWeek ? ws : planDate ? task?.weekStart ?? weekStart ?? null : null,
+      };
+      const opts = { startTime: startTime || null, isMainFocus: isFocus };
+      if (!task) {
+        let id = createdTaskId;
+        if (!id) {
+          const created = await actions.createTask(input);
+          id = created.id;
+          setCreatedTaskId(id);
+        } else {
+          // Retrying after the task was already created but scheduling then
+          // failed: push whatever the user may have edited in the meantime
+          // (title, category, etc.) instead of silently discarding it — only
+          // the scheduling step below is known to still need doing, but the
+          // task's own fields must stay in sync with what's on screen.
+          await actions.updateTask(id, input);
+        }
+        if (planDate) await actions.schedule(id, planDate, opts);
+        toast(planDate ? t('pages.tasks.form.taskAddedTo', { date: fmt.short(planDate) }) : t('pages.tasks.form.taskAdded'));
+      } else {
+        await actions.updateTask(task.id, input);
+        if (status !== task.status) await actions.setTaskStatus(task.id, status);
+        if (planDate) await actions.schedule(task.id, planDate, opts);
+        else if (plan) await actions.unschedule(task.id);
+        toast(t('pages.tasks.form.taskSaved'));
+      }
+      onSaved?.();
+      onClose();
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
     }
-    onSaved?.();
-    onClose();
   };
 
   return (
     <Modal open onClose={onClose} title={task ? t('pages.tasks.form.editTitle') : t('pages.tasks.form.newTitle')}
       footer={<>
         <Button variant="secondary" onClick={onClose}>{t('common.actions.cancel')}</Button>
-        <Button type="submit" form="task-form">{task ? t('pages.tasks.form.saveTask') : t('pages.tasks.form.addTask')}</Button>
+        <Button type="submit" form="task-form" disabled={submitting}>{task ? t('pages.tasks.form.saveTask') : t('pages.tasks.form.addTask')}</Button>
       </>}>
       <form id="task-form" onSubmit={submit} className="space-y-4">
         <div>

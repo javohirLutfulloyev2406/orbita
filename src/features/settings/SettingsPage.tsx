@@ -159,12 +159,20 @@ export function SettingsPage() {
           <div className="flex flex-wrap gap-2 border-t border-line pt-4">
             <Button variant="secondary" onClick={async () => {
               if (await confirm({ title: t('insights.settings.yourData.resetConfirmTitle'), body: t('insights.settings.yourData.resetConfirmBody'), confirmLabel: t('insights.settings.yourData.resetConfirmLabel'), danger: true })) {
-                await dataService.resetToDemo(settings.weekStartsOn); await actions.reloadAll(); toast(t('insights.settings.yourData.toastReset'));
+                try {
+                  await dataService.resetToDemo(settings.weekStartsOn); await actions.reloadAll(); toast(t('insights.settings.yourData.toastReset'));
+                } catch (e) {
+                  toast(e instanceof Error ? e.message : t('insights.settings.yourData.importFailed'), 'error');
+                }
               }
             }}><RefreshCcw />{t('insights.settings.yourData.resetButton')}</Button>
             <Button variant="danger" onClick={async () => {
               if (await confirm({ title: t('insights.settings.yourData.clearConfirmTitle'), body: t('insights.settings.yourData.clearConfirmBody'), confirmLabel: t('insights.settings.yourData.clearConfirmLabel'), danger: true })) {
-                await dataService.clearAll(); await actions.reloadAll(); toast(t('insights.settings.yourData.toastCleared'));
+                try {
+                  await dataService.clearAll(); await actions.reloadAll(); toast(t('insights.settings.yourData.toastCleared'));
+                } catch (e) {
+                  toast(e instanceof Error ? e.message : t('insights.settings.yourData.importFailed'), 'error');
+                }
               }
             }}><Trash2 />{t('insights.settings.yourData.clearButton')}</Button>
           </div>
