@@ -15,5 +15,4 @@ public record TimeSessionResponse(
         Instant createdAt,
         Instant updatedAt,
         Instant serverTime
-) {
-}
+) {}

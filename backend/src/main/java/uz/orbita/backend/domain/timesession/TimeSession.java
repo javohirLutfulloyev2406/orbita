@@ -19,6 +19,9 @@ public class TimeSession extends TimestampedUserOwnedEntity {
     @Column(name = "started_at", nullable = false)
     private Instant startedAt;
 
+    @Column(name = "last_resumed_at")
+    private Instant lastResumedAt;
+
     @Column(name = "ended_at")
     private Instant endedAt;
 
@@ -36,6 +39,8 @@ public class TimeSession extends TimestampedUserOwnedEntity {
     public void setTaskId(UUID taskId) { this.taskId = taskId; }
     public Instant getStartedAt() { return startedAt; }
     public void setStartedAt(Instant startedAt) { this.startedAt = startedAt; }
+    public Instant getLastResumedAt() { return lastResumedAt; }
+    public void setLastResumedAt(Instant lastResumedAt) { this.lastResumedAt = lastResumedAt; }
     public Instant getEndedAt() { return endedAt; }
     public void setEndedAt(Instant endedAt) { this.endedAt = endedAt; }
     public Instant getPausedAt() { return pausedAt; }
