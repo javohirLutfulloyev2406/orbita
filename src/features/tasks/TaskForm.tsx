@@ -1,12 +1,14 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
-import { Star } from 'lucide-react';
+import { Pause, Play, Square, Star } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Segmented, Select, Textarea } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Overlay';
 import { CategorySelect, PriorityPicker } from '@/components/shared/pickers';
+import { TimeSessionHistoryList } from '@/components/shared/TimeSessionHistoryList';
 import { TASK_STATUS_LABEL, TIME_BLOCKS } from '@/constants';
 import { useData } from '@/store/DataProvider';
 import { useSettings } from '@/store/SettingsProvider';
+import { useTimeTracking } from '@/store/TimeTrackingProvider';
 import { useUI } from '@/app/providers/UIProvider';
 import { useFormat } from '@/hooks/useFormat';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -15,6 +17,7 @@ import type { TaskFormOpts } from '@/app/providers/formsContext';
 import type { TaskStatus, TimeBlock } from '@/types';
 import { activePlanByTask } from '@/utils/metrics';
 import { startOfWeek, today } from '@/utils/date';
+import { formatClock, formatTrackedDuration } from '@/utils/timeTracking';
 import { cn } from '@/utils/cn';
 
 const DURATIONS = [10, 15, 30, 45, 60, 90, 120, 180];
@@ -25,7 +28,22 @@ export function TaskForm({ task, date, weekStart, focus, prefill, onSaved, onClo
   const { toast } = useUI();
   const { t } = useTranslation();
   const fmt = useFormat();
+  const timer = useTimeTracking();
   const plan = task ? activePlanByTask(data.planItems).get(task.id) : undefined;
+  const isTracking = !!task && timer.active?.taskId === task.id;
+  const trackedTotal = task ? timer.summary?.taskTotals.find((row) => row.taskId === task.id)?.seconds ?? 0 : 0;
+  const trackedDuration = (seconds: number) => formatTrackedDuration(seconds, t('common.date.hourUnit'), t('common.date.minuteUnit'));
+
+  const toggleTimer = async () => {
+    if (!task) return;
+    try {
+      if (isTracking) await (timer.active?.status === 'RUNNING' ? timer.pause() : timer.resume());
+      else await timer.start(task.id);
+    } catch (error) { toast(error instanceof Error ? error.message : t('timeTracking.actionFailed')); }
+  };
+  const stopTimer = async () => {
+    try { await timer.stop(); } catch (error) { toast(error instanceof Error ? error.message : t('timeTracking.actionFailed')); }
+  };
 
   const [title, setTitle] = useState(task?.title ?? prefill?.title ?? '');
   const [description, setDescription] = useState(task?.description ?? prefill?.description ?? '');
@@ -162,6 +180,37 @@ export function TaskForm({ task, date, weekStart, focus, prefill, onSaved, onClo
             </Field>
           )}
         </div>
+
+        {task && (
+          <div className="rounded-xl border border-line p-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold">{t('timeTracking.trackTime')}</p>
+                <p className="mt-0.5 text-xs text-muted">
+                  {isTracking
+                    ? (timer.active?.status === 'RUNNING' ? t('timeTracking.running') : t('timeTracking.paused'))
+                    : t('timeTracking.totalSuffix', { duration: trackedDuration(trackedTotal) })}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {isTracking && <output className="font-mono text-base font-semibold tabular-nums" aria-live="off">{formatClock(timer.elapsedSeconds)}</output>}
+                {task.status !== 'COMPLETED' && (isTracking ? (
+                  <>
+                    <Button type="button" size="sm" variant="secondary" disabled={timer.busy} onClick={() => void toggleTimer()}>
+                      {timer.active?.status === 'RUNNING' ? <><Pause />{t('timeTracking.pause')}</> : <><Play />{t('timeTracking.resume')}</>}
+                    </Button>
+                    <Button type="button" size="sm" variant="ghost" disabled={timer.busy} onClick={() => void stopTimer()}><Square />{t('timeTracking.stop')}</Button>
+                  </>
+                ) : (
+                  <Button type="button" size="sm" disabled={timer.busy} onClick={() => void toggleTimer()}><Play />{t('timeTracking.start')}</Button>
+                ))}
+              </div>
+            </div>
+            <div className="mt-3 border-t border-line pt-3">
+              <TimeSessionHistoryList taskId={task.id} />
+            </div>
+          </div>
+        )}
 
         <button type="button" disabled={!planDate} onClick={() => setIsFocus((v) => !v)}
           className={cn('flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors disabled:opacity-50',

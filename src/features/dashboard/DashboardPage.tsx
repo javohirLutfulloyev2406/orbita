@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  ArrowRight, BookOpen, CalendarPlus, CheckSquare, Clock, ListChecks, Moon, PenLine, Play, Plus, Repeat,
+  ArrowRight, BookOpen, CalendarPlus, CheckSquare, Clock, Clock3, ListChecks, Moon, PenLine, Play, Plus, Repeat,
   Sparkles, Star, Sun, Sunrise, Target, Zap, Check, Pause,
 } from 'lucide-react';
 import { Card, CardHeader } from '@/components/ui/Card';
@@ -16,6 +16,7 @@ import { WeekBars } from '@/components/shared/WeekBars';
 import { useData } from '@/store/DataProvider';
 import { useSettings } from '@/store/SettingsProvider';
 import { useForms } from '@/app/providers/formsContext';
+import { useTimeTracking } from '@/store/TimeTrackingProvider';
 import { useToday } from '@/hooks/useToday';
 import { useFormat } from '@/hooks/useFormat';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -23,6 +24,7 @@ import { tNav } from '@/i18n/labels';
 import { moodMeta } from '@/constants';
 import { addDays, monthKey, partOfDay, startOfWeek, weekDays, yearOf } from '@/utils/date';
 import { dayProgress, goalProgress, mainFocusFor, overdue, plannedFor } from '@/utils/metrics';
+import { formatTrackedDuration } from '@/utils/timeTracking';
 
 type TFn = (path: string, vars?: Record<string, string | number>) => string;
 type TPluralFn = (path: string, count: number, vars?: Record<string, string | number>) => string;
@@ -44,6 +46,9 @@ export function DashboardPage() {
   const t = useToday();
   const { t: tr, tPlural } = useTranslation();
   const fmt = useFormat();
+  const timer = useTimeTracking();
+  const activeTrackedTask = timer.active ? data.tasks.find((x) => x.id === timer.active?.taskId) : undefined;
+  const trackedDuration = (seconds: number) => formatTrackedDuration(seconds, tr('common.date.hourUnit'), tr('common.date.minuteUnit'));
   const stage = partOfDay(new Date(), settings.eveningStartsAt);
   const today = plannedFor(data, t);
   const progress = dayProgress(data, t);
@@ -99,6 +104,10 @@ export function DashboardPage() {
                   </Link>
                 )}
               </div>
+              <p className="mt-4 flex items-center gap-1.5 text-xs text-white/60">
+                <Clock3 className="size-3.5" />{tr('timeTracking.todayTime')}: {trackedDuration(timer.summary?.todaySeconds ?? 0)}
+                {activeTrackedTask && <span className="truncate text-white/90"> · {activeTrackedTask.title}</span>}
+              </p>
             </div>
             <OrbitRing value={progress.percent} size={148} light>
               <div>

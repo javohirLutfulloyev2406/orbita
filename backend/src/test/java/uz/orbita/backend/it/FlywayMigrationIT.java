@@ -9,7 +9,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-/** Runs the real V1-V7 migrations against a fresh Postgres, outside of the Spring context. */
+/** Runs the real V1-V9 migrations against a fresh Postgres, outside of the Spring context. */
 @Testcontainers
 class FlywayMigrationIT {
 
@@ -29,7 +29,7 @@ class FlywayMigrationIT {
         MigrateResult result = flyway.migrate();
 
         assertThat(result.success).isTrue();
-        assertThat(result.migrationsExecuted).isEqualTo(8);
+        assertThat(result.migrationsExecuted).isEqualTo(9);
         assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
     }
 
