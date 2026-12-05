@@ -6,6 +6,7 @@ import { notifications } from './notifications';
 import { pages } from './pages';
 import { planning } from './planning';
 import { reflect } from './reflect';
+import { timeTracking } from './timeTracking';
 
 /** Each feature adds its own namespace here as it's translated. Keeping every
  * namespace's en/ru side by side in one file (rather than importing dozens of
@@ -21,6 +22,7 @@ export const dictionaries = {
     planning: planning.en,
     reflect: reflect.en,
     insights: insights.en,
+    timeTracking: timeTracking.en,
   },
   ru: {
     common: common.ru,
@@ -31,6 +33,7 @@ export const dictionaries = {
     planning: planning.ru,
     reflect: reflect.ru,
     insights: insights.ru,
+    timeTracking: timeTracking.ru,
   },
 };
 

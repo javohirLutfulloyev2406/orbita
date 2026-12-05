@@ -17,6 +17,7 @@ export interface TimeSession {
 export interface TimeTaskSummary {
   taskId: string;
   seconds: number;
+  todaySeconds: number;
   sessionCount: number;
 }
 
@@ -27,4 +28,9 @@ export interface TimeSessionSummary {
   taskTotals: TimeTaskSummary[];
   sessionCount: number;
   serverTime: string;
+}
+
+export interface TimeSessionDailyPoint {
+  date: string;
+  seconds: number;
 }

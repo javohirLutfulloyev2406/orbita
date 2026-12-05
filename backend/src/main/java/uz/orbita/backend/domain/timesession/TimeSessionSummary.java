@@ -12,5 +12,5 @@ public record TimeSessionSummary(
         long sessionCount,
         Instant serverTime
 ) {
-    public record TaskTimeSummary(UUID taskId, long seconds, long sessionCount) {}
+    public record TaskTimeSummary(UUID taskId, long seconds, long todaySeconds, long sessionCount) {}
 }

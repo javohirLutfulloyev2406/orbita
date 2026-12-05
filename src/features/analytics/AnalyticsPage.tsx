@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Segmented } from '@/components/ui/Field';
@@ -10,13 +10,18 @@ import { categoryMeta } from '@/constants';
 import { tCategory } from '@/i18n/labels';
 import { useData } from '@/store/DataProvider';
 import { useSettings } from '@/store/SettingsProvider';
+import { useUI } from '@/app/providers/UIProvider';
 import { useFormat } from '@/hooks/useFormat';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import { useToday } from '@/hooks/useToday';
+import { useTimeTracking } from '@/store/TimeTrackingProvider';
 import { useTranslation } from '@/i18n/useTranslation';
+import { timeTrackingService } from '@/services/timeTrackingService';
 import type { CategoryId } from '@/types';
+import type { TimeSessionDailyPoint } from '@/types/timeTracking';
 import { addDays, endOfMonth, isBetween, startOfMonth, startOfWeek, weekDays } from '@/utils/date';
 import { dayProgress, goalProgress, habitConsistency, plannedFor, rangeProgress } from '@/utils/metrics';
+import { formatTrackedDuration } from '@/utils/timeTracking';
 
 type Range = 7 | 30 | 90;
 
@@ -27,9 +32,34 @@ export function AnalyticsPage() {
   const fmt = useFormat();
   const c = useThemeColors();
   const t = useToday();
+  const { toast } = useUI();
+  const timer = useTimeTracking();
   const [range, setRange] = useState<Range>(30);
+  const [dailyPoints, setDailyPoints] = useState<TimeSessionDailyPoint[]>([]);
   const from = addDays(t, -(range - 1));
   const ws = startOfWeek(t, settings.weekStartsOn);
+  const trackedDuration = (seconds: number) => formatTrackedDuration(seconds, tr('common.date.hourUnit'), tr('common.date.minuteUnit'));
+
+  useEffect(() => {
+    let mounted = true;
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    void timeTrackingService.daily(range, timeZone).then((points) => { if (mounted) setDailyPoints(points); })
+      .catch((error: unknown) => toast(error instanceof Error ? error.message : tr('timeTracking.historyLoadError')));
+    return () => { mounted = false; };
+  }, [range, toast, tr]);
+
+  const dailySeries = useMemo(() => dailyPoints.map((p) => ({
+    label: range === 7 ? fmt.weekdayShort(p.date) : fmt.short(p.date),
+    Minutes: Math.round(p.seconds / 60),
+  })), [dailyPoints, range, fmt]);
+
+  const taskTimeSeries = useMemo(() => {
+    const byId = new Map(data.tasks.map((x) => [x.id, x]));
+    return (timer.summary?.taskTotals ?? [])
+      .filter((row) => row.seconds > 0)
+      .slice(0, 8)
+      .map((row) => ({ label: byId.get(row.taskId)?.title ?? row.taskId, Minutes: Math.round(row.seconds / 60) }));
+  }, [timer.summary, data.tasks]);
 
   const today = dayProgress(data, t);
   const week = rangeProgress(data, ws, addDays(ws, 6));
@@ -162,6 +192,52 @@ export function AnalyticsPage() {
                 </div>
               );
             })}
+          </div>
+        </Card>
+      </div>
+
+      <p className="mb-2 mt-7 text-sm font-semibold">{tr('timeTracking.analytics.sectionTitle')}</p>
+      <div className="grid grid-cols-3 gap-4">
+        <div className="card p-4"><Stat label={tr('insights.analytics.today')} value={trackedDuration(timer.summary?.todaySeconds ?? 0)} /></div>
+        <div className="card p-4"><Stat label={tr('insights.analytics.thisWeek')} value={trackedDuration(timer.summary?.weekSeconds ?? 0)} /></div>
+        <div className="card p-4"><Stat label={tr('insights.analytics.thisMonth')} value={trackedDuration(timer.summary?.monthSeconds ?? 0)} /></div>
+      </div>
+
+      <div className="mt-5 grid gap-5 lg:grid-cols-2">
+        <Card>
+          <CardHeader title={tr('timeTracking.analytics.dailyActivity')} />
+          <div className="px-2 pb-4 pt-4">
+            {dailySeries.every((p) => p.Minutes === 0) ? (
+              <p className="px-3 text-sm text-muted">{tr('timeTracking.analytics.noData')}</p>
+            ) : (
+              <ResponsiveContainer width="100%" height={220}>
+                <BarChart data={dailySeries} margin={{ top: 4, right: 12, left: -16, bottom: 0 }}>
+                  <CartesianGrid vertical={false} stroke={c.line} />
+                  <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: c.muted, fontSize: 11 }} interval={range === 30 ? 4 : range === 90 ? 12 : 0} />
+                  <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: c.muted, fontSize: 11 }} />
+                  <Tooltip cursor={{ fill: c.surface2 }} contentStyle={{ background: c.surface, border: `1px solid ${c.line}`, borderRadius: 10, fontSize: 12, color: c.ink }} />
+                  <Bar dataKey="Minutes" fill={c.primary} radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
+          </div>
+        </Card>
+        <Card>
+          <CardHeader title={tr('timeTracking.analytics.timeByTasks')} />
+          <div className="px-2 pb-4 pt-4">
+            {taskTimeSeries.length === 0 ? (
+              <p className="px-3 text-sm text-muted">{tr('timeTracking.analytics.noData')}</p>
+            ) : (
+              <ResponsiveContainer width="100%" height={220}>
+                <BarChart data={taskTimeSeries} layout="vertical" margin={{ top: 4, right: 16, left: 8, bottom: 0 }}>
+                  <CartesianGrid horizontal={false} stroke={c.line} />
+                  <XAxis type="number" allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: c.muted, fontSize: 11 }} />
+                  <YAxis type="category" dataKey="label" width={110} axisLine={false} tickLine={false} tick={{ fill: c.muted, fontSize: 11 }} />
+                  <Tooltip cursor={{ fill: c.surface2 }} contentStyle={{ background: c.surface, border: `1px solid ${c.line}`, borderRadius: 10, fontSize: 12, color: c.ink }} />
+                  <Bar dataKey="Minutes" fill={c.primary} radius={[0, 4, 4, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </Card>
       </div>

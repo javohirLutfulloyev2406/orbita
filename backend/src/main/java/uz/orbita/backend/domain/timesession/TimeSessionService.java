@@ -1,9 +1,13 @@
 package uz.orbita.backend.domain.timesession;
 
+import java.time.Clock;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
@@ -14,6 +18,7 @@ import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import uz.orbita.backend.common.BadRequestException;
 import uz.orbita.backend.common.ConflictException;
 import uz.orbita.backend.common.NotFoundException;
 import uz.orbita.backend.domain.task.Task;
@@ -27,11 +32,13 @@ public class TimeSessionService {
     private final TimeSessionRepository sessions;
     private final TaskRepository tasks;
     private final UserRepository users;
+    private final Clock clock;
 
-    public TimeSessionService(TimeSessionRepository sessions, TaskRepository tasks, UserRepository users) {
+    public TimeSessionService(TimeSessionRepository sessions, TaskRepository tasks, UserRepository users, Clock clock) {
         this.sessions = sessions;
         this.tasks = tasks;
         this.users = users;
+        this.clock = clock;
     }
 
     @Transactional
@@ -45,7 +52,7 @@ public class TimeSessionService {
         if (task.getStatus() == TaskStatus.COMPLETED) {
             throw new ConflictException("A timer cannot be started for a completed task.");
         }
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         TimeSession session = new TimeSession();
         session.setId(UUID.randomUUID());
         session.setUserId(userId);
@@ -67,7 +74,7 @@ public class TimeSessionService {
     public TimeSessionResponse pause(UUID id, UUID userId) {
         TimeSession session = ownedSession(id, userId);
         requireStatus(session, TimeSessionStatus.RUNNING, "Only a running timer can be paused.");
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         session.setAccumulatedSeconds(session.getAccumulatedSeconds() + secondsBetween(session.getLastResumedAt(), now));
         session.setLastResumedAt(null);
         session.setPausedAt(now);
@@ -79,7 +86,7 @@ public class TimeSessionService {
     public TimeSessionResponse resume(UUID id, UUID userId) {
         TimeSession session = ownedSession(id, userId);
         requireStatus(session, TimeSessionStatus.PAUSED, "Only a paused timer can be resumed.");
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         session.setLastResumedAt(now);
         session.setPausedAt(null);
         session.setStatus(TimeSessionStatus.RUNNING);
@@ -90,7 +97,7 @@ public class TimeSessionService {
     public TimeSessionResponse stop(UUID id, UUID userId) {
         TimeSession session = ownedSession(id, userId);
         if (!ACTIVE.contains(session.getStatus())) throw new ConflictException("This timer has already been stopped.");
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         long total = session.getAccumulatedSeconds();
         if (session.getStatus() == TimeSessionStatus.RUNNING) {
             total += secondsBetween(session.getLastResumedAt(), now);
@@ -110,37 +117,69 @@ public class TimeSessionService {
 
     @Transactional(readOnly = true)
     public TimeSessionResponse active(UUID userId) {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         return sessions.findFirstByUserIdAndStatusIn(userId, ACTIVE).map(s -> response(s, now)).orElse(null);
     }
 
     @Transactional(readOnly = true)
     public List<TimeSessionResponse> forTask(UUID taskId, UUID userId) {
         tasks.findByIdAndUserId(taskId, userId).orElseThrow(() -> new NotFoundException("Task not found."));
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         return sessions.findAllByUserIdAndTaskIdOrderByStartedAtDesc(userId, taskId).stream()
                 .map(s -> response(s, now)).toList();
     }
 
     @Transactional(readOnly = true)
-    public TimeSessionSummary summary(UUID userId) {
-        Instant now = Instant.now();
+    public TimeSessionSummary summary(UUID userId, ZoneId zone) {
+        Instant now = clock.instant();
         List<TimeSession> all = sessions.findAllByUserIdOrderByStartedAtDesc(userId);
-        LocalDate today = now.atZone(ZoneOffset.UTC).toLocalDate();
+        LocalDate today = now.atZone(zone).toLocalDate();
         LocalDate weekStart = today.with(java.time.DayOfWeek.MONDAY);
         LocalDate monthStart = today.with(TemporalAdjusters.firstDayOfMonth());
-        long todaySeconds = sum(all, s -> !s.getStartedAt().atZone(ZoneOffset.UTC).toLocalDate().isBefore(today));
-        long weekSeconds = sum(all, s -> !s.getStartedAt().atZone(ZoneOffset.UTC).toLocalDate().isBefore(weekStart));
-        long monthSeconds = sum(all, s -> !s.getStartedAt().atZone(ZoneOffset.UTC).toLocalDate().isBefore(monthStart));
+        long todaySeconds = sum(all, now, s -> !localDate(s, zone).isBefore(today));
+        long weekSeconds = sum(all, now, s -> !localDate(s, zone).isBefore(weekStart));
+        long monthSeconds = sum(all, now, s -> !localDate(s, zone).isBefore(monthStart));
         Map<UUID, List<TimeSession>> byTask = all.stream().collect(Collectors.groupingBy(TimeSession::getTaskId));
         List<TimeSessionSummary.TaskTimeSummary> taskTotals = byTask.entrySet().stream()
-                .map(e -> new TimeSessionSummary.TaskTimeSummary(e.getKey(), e.getValue().stream().mapToLong(s -> elapsed(s, now)).sum(), e.getValue().size()))
+                .map(e -> new TimeSessionSummary.TaskTimeSummary(e.getKey(),
+                        e.getValue().stream().mapToLong(s -> elapsed(s, now)).sum(),
+                        e.getValue().stream().filter(s -> !localDate(s, zone).isBefore(today)).mapToLong(s -> elapsed(s, now)).sum(),
+                        e.getValue().size()))
                 .sorted(Comparator.comparingLong(TimeSessionSummary.TaskTimeSummary::seconds).reversed()).toList();
         return new TimeSessionSummary(todaySeconds, weekSeconds, monthSeconds, taskTotals, all.size(), now);
     }
 
-    private long sum(List<TimeSession> all, Predicate<TimeSession> filter) {
-        return all.stream().filter(filter).mapToLong(s -> elapsed(s, Instant.now())).sum();
+    @Transactional(readOnly = true)
+    public List<TimeSessionDailyPoint> daily(UUID userId, ZoneId zone, int days) {
+        Instant now = clock.instant();
+        LocalDate today = now.atZone(zone).toLocalDate();
+        LocalDate firstDay = today.minusDays(days - 1L);
+        List<TimeSession> all = sessions.findAllByUserIdOrderByStartedAtDesc(userId);
+        Map<LocalDate, Long> byDay = all.stream()
+                .filter(s -> !localDate(s, zone).isBefore(firstDay) && !localDate(s, zone).isAfter(today))
+                .collect(Collectors.groupingBy(s -> localDate(s, zone), Collectors.summingLong(s -> elapsed(s, now))));
+        List<TimeSessionDailyPoint> points = new ArrayList<>();
+        for (LocalDate day = firstDay; !day.isAfter(today); day = day.plusDays(1)) {
+            points.add(new TimeSessionDailyPoint(day, byDay.getOrDefault(day, 0L)));
+        }
+        return points;
+    }
+
+    public static ZoneId resolveZone(String timeZone) {
+        if (timeZone == null || timeZone.isBlank()) return ZoneOffset.UTC;
+        try {
+            return ZoneId.of(timeZone);
+        } catch (DateTimeException e) {
+            throw new BadRequestException("Invalid time zone: " + timeZone);
+        }
+    }
+
+    private static LocalDate localDate(TimeSession s, ZoneId zone) {
+        return s.getStartedAt().atZone(zone).toLocalDate();
+    }
+
+    private long sum(List<TimeSession> all, Instant now, Predicate<TimeSession> filter) {
+        return all.stream().filter(filter).mapToLong(s -> elapsed(s, now)).sum();
     }
 
     private TimeSession ownedSession(UUID id, UUID userId) {

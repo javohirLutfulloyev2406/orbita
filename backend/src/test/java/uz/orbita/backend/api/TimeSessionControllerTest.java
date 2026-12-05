@@ -28,6 +28,8 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import uz.orbita.backend.config.SecurityConfig;
+import uz.orbita.backend.domain.timesession.TimeSessionController;
+import uz.orbita.backend.domain.timesession.TimeSessionService;
 import uz.orbita.backend.domain.user.User;
 import uz.orbita.backend.domain.user.UserRepository;
 import uz.orbita.backend.security.GoogleOidcUserService;

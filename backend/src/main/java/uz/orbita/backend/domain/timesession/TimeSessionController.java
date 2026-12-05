@@ -1,5 +1,6 @@
 package uz.orbita.backend.domain.timesession;
 
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -9,6 +10,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import uz.orbita.backend.security.OrbitaUserDetails;
@@ -52,7 +54,15 @@ public class TimeSessionController {
     }
 
     @GetMapping("/summary")
-    public TimeSessionSummary summary(@AuthenticationPrincipal OrbitaUserDetails user) {
-        return service.summary(user.getId());
+    public TimeSessionSummary summary(@RequestParam(required = false) String timeZone, @AuthenticationPrincipal OrbitaUserDetails user) {
+        return service.summary(user.getId(), TimeSessionService.resolveZone(timeZone));
+    }
+
+    @GetMapping("/daily")
+    public List<TimeSessionDailyPoint> daily(@RequestParam(required = false) String timeZone,
+            @RequestParam(defaultValue = "30") int days, @AuthenticationPrincipal OrbitaUserDetails user) {
+        ZoneId zone = TimeSessionService.resolveZone(timeZone);
+        int clamped = Math.max(1, Math.min(days, 90));
+        return service.daily(user.getId(), zone, clamped);
     }
 }

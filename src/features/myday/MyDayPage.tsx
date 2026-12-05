@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CalendarPlus, CheckCircle2, ChevronDown, Clock, Moon, Plus, Repeat, Sparkles, Star, Sun, Sunrise, Sunset, Infinity as Anytime } from 'lucide-react';
+import { CalendarPlus, CheckCircle2, ChevronDown, Clock, Clock3, Moon, Plus, Repeat, Sparkles, Star, Sun, Sunrise, Sunset, Infinity as Anytime } from 'lucide-react';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Dropdown } from '@/components/ui/Dropdown';
@@ -15,6 +15,7 @@ import { useData } from '@/store/DataProvider';
 import { useSettings } from '@/store/SettingsProvider';
 import { useForms } from '@/app/providers/formsContext';
 import { useUI } from '@/app/providers/UIProvider';
+import { useTimeTracking } from '@/store/TimeTrackingProvider';
 import { useToday } from '@/hooks/useToday';
 import { useFormat } from '@/hooks/useFormat';
 import { useTranslation } from '@/i18n/useTranslation';
@@ -23,6 +24,7 @@ import { MOODS, TIME_BLOCKS } from '@/constants';
 import type { TimeBlock } from '@/types';
 import { addDays, partOfDay } from '@/utils/date';
 import { dayProgress, mainFocusFor, overdue, plannedFor } from '@/utils/metrics';
+import { formatTrackedDuration } from '@/utils/timeTracking';
 import { progressMessage } from '@/features/dashboard/DashboardPage';
 import { cn } from '@/utils/cn';
 
@@ -39,6 +41,9 @@ export function MyDayPage() {
   const t = useToday();
   const { t: tr, tPlural } = useTranslation();
   const fmt = useFormat();
+  const timer = useTimeTracking();
+  const activeTrackedTask = timer.active ? data.tasks.find((x) => x.id === timer.active?.taskId) : undefined;
+  const trackedDuration = (seconds: number) => formatTrackedDuration(seconds, tr('common.date.hourUnit'), tr('common.date.minuteUnit'));
   const [showDone, setShowDone] = useState(true);
   const stage = partOfDay(new Date(), settings.eveningStartsAt);
   const items = plannedFor(data, t);
@@ -81,6 +86,10 @@ export function MyDayPage() {
               <ProgressBar value={p.percent} className="mt-3 h-2" label={tr('pages.myDay.todaysProgress')} />
               <p className="mt-3 text-sm text-muted">{tPlural('pages.myDay.plannedCompleted', p.total, { completed: p.completed })}{bonus.length ? tPlural('pages.myDay.bonusSuffix', bonus.length) : ''}</p>
               <p className="mt-1 text-sm">{progressMessage(p.completed, p.total, stage === 'evening', tr, tPlural)}</p>
+              <p className="mt-2 flex items-center gap-1.5 text-xs text-muted">
+                <Clock3 className="size-3.5" />{tr('timeTracking.todayTime')}: {trackedDuration(timer.summary?.todaySeconds ?? 0)}
+                {activeTrackedTask && <span className="truncate text-primary"> · {activeTrackedTask.title}</span>}
+              </p>
             </Card>
             <Card className={cn('p-5', focus && focus.task.status !== 'COMPLETED' && 'border-primary/40 bg-gradient-to-br from-primary-soft/70 to-surface')}>
               <div className="flex items-center justify-between">

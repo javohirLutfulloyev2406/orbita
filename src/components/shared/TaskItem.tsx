@@ -1,4 +1,4 @@
-import { CalendarClock, Clock, MoreHorizontal, Pause, Pencil, Play, Star, Target, Trash2, Undo2 } from 'lucide-react';
+import { CalendarClock, Clock, Clock3, MoreHorizontal, Pause, Pencil, Play, Square, Star, Target, Trash2, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { CheckCircle } from '@/components/ui/Misc';
 import { Dropdown } from '@/components/ui/Dropdown';
@@ -8,9 +8,11 @@ import { useData } from '@/store/DataProvider';
 import { useForms } from '@/app/providers/formsContext';
 import { useUI } from '@/app/providers/UIProvider';
 import { useFormat } from '@/hooks/useFormat';
+import { useTimeTracking } from '@/store/TimeTrackingProvider';
 import { useTranslation } from '@/i18n/useTranslation';
 import { tTaskStatus } from '@/i18n/labels';
 import type { PlanItem, Task } from '@/types';
+import { formatClock, formatTrackedDuration } from '@/utils/timeTracking';
 import { cn } from '@/utils/cn';
 
 export function TaskItem({ task, plan, showDate, compact, draggable }: {
@@ -20,10 +22,24 @@ export function TaskItem({ task, plan, showDate, compact, draggable }: {
   const { openTask } = useForms();
   const { confirm, toast } = useUI();
   const f = useFormat();
+  const timer = useTimeTracking();
   const { t } = useTranslation();
   const done = task.status === 'COMPLETED';
   const inProgress = task.status === 'IN_PROGRESS';
   const goal = task.goalId ? data.goals.find((g) => g.id === task.goalId) : undefined;
+  const isTracking = timer.active?.taskId === task.id;
+  const trackedTotal = timer.summary?.taskTotals.find((row) => row.taskId === task.id)?.seconds ?? 0;
+  const trackedDuration = (seconds: number) => formatTrackedDuration(seconds, t('common.date.hourUnit'), t('common.date.minuteUnit'));
+
+  const toggleTimer = async () => {
+    try {
+      if (isTracking) await (timer.active?.status === 'RUNNING' ? timer.pause() : timer.resume());
+      else await timer.start(task.id);
+    } catch (error) { toast(error instanceof Error ? error.message : t('timeTracking.actionFailed')); }
+  };
+  const stopTimer = async () => {
+    try { await timer.stop(); } catch (error) { toast(error instanceof Error ? error.message : t('timeTracking.actionFailed')); }
+  };
 
   const remove = async () => {
     if (await confirm({
@@ -60,10 +76,25 @@ export function TaskItem({ task, plan, showDate, compact, draggable }: {
             {showDate && plan && <span className="inline-flex items-center gap-1"><CalendarClock className="size-3" />{f.relativeDay(plan.date)}</span>}
             {plan?.movedFrom && <span title={t('layout.taskItem.movedFromTitle', { date: plan.movedFrom })}>{t('layout.taskItem.movedFrom', { date: f.relativeDay(plan.movedFrom) })}</span>}
             {goal && <span className="inline-flex max-w-[180px] items-center gap-1 truncate"><Target className="size-3" />{goal.title}</span>}
+            {isTracking ? (
+              <span className="inline-flex items-center gap-1 font-mono tabular-nums text-primary"><Clock3 className="size-3" />{formatClock(timer.elapsedSeconds)}</span>
+            ) : trackedTotal > 0 ? (
+              <span className="inline-flex items-center gap-1"><Clock3 className="size-3" />{trackedDuration(trackedTotal)}</span>
+            ) : null}
           </div>
         )}
       </button>
       <div className="flex items-center opacity-100 transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
+        {!done && (isTracking ? (
+          <>
+            <Button variant="ghost" size="icon-sm" aria-label={timer.active?.status === 'RUNNING' ? t('timeTracking.pause') : t('timeTracking.resume')} disabled={timer.busy} onClick={() => void toggleTimer()}>
+              {timer.active?.status === 'RUNNING' ? <Pause /> : <Play />}
+            </Button>
+            <Button variant="ghost" size="icon-sm" aria-label={t('timeTracking.stop')} disabled={timer.busy} onClick={() => void stopTimer()}><Square /></Button>
+          </>
+        ) : (
+          <Button variant="ghost" size="icon-sm" aria-label={t('timeTracking.startTimerAria', { title: task.title })} disabled={timer.busy} onClick={() => void toggleTimer()}><Play /></Button>
+        ))}
         {!done && <RescheduleMenu current={plan?.date} onPick={move} onUnschedule={plan ? () => actions.unschedule(task.id) : undefined} />}
         <Dropdown label={t('layout.taskItem.actionsAriaLabel')} trigger={(p) => <Button {...p} variant="ghost" size="icon-sm"><MoreHorizontal /></Button>}
           items={[
